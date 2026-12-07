@@ -17,6 +17,8 @@ const projectFilters = [
 type ProjectFilter = (typeof projectFilters)[number]["id"];
 
 function matchesFilter(project: DemoProject, filter: ProjectFilter) {
+  if (filter === 'archived') return Boolean(project.archivedAt);
+  if (project.archivedAt) return false;
   if (filter === "all") return true;
   if (filter === "active") return project.executionState === "active";
   if (filter === "planned") return project.columnId === "backlog" || project.columnId === "todo";

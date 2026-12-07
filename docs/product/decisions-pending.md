@@ -27,10 +27,14 @@ Não implementar regras dependentes destes pontos sem resposta do usuário.
 |---|---|
 | Permissões | Definir ações exatas de trabalhador nas atividades. |
 | Autenticação | Base atual usa Firebase Authentication com e-mail/senha e cadastro por convite. Confirmar se quer outro provedor de login. |
-| Cloud | Qual projeto Firebase/Google Cloud e região usar? Deploy não será feito sem autorização. |
+| Cloud | Firebase forge-c805c em southamerica-east1 configurado. Hospedagem escolhida: Vercel; publicação continua pendente. |
 | Fuso | Qual fuso usar para exibição? |
 | Atividades concluídas | A regra de 168 horas foi especificada para Kanban de atividades. Agora precisa de adaptação ao Kanban de projetos: conclusão continua visível na lista interna de atividades? |
 
 ## Cronômetro: regra aprovada
 
 Cada sessão registra início e fim explícitos. O tempo efetivo soma apenas sessões encerradas; status ativo do projeto não cria horas trabalhadas. Haverá no máximo uma sessão aberta por usuário. Pausar o projeto encerra a sessão junto com o evento de pausa. Sessão aberta após fechar o navegador pede revisão ao retornar.
+
+## Calendário confirmado
+
+Clique num dia oferece criar projeto ou vincular um existente. A data representa planejamento e não inicia execução nem cronômetro. Replanejar substitui a data anterior. Cor identifica o projeto; rótulos indicam planejamento, execução ou pausa. Histórico começa nas novas ações, sem reconstruir períodos antigos.

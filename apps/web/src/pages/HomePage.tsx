@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import type { CalendarView } from "../types";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
+import { useDemoRoom } from '../demo/DemoRoomContext';
+import { ProjectCreate } from '../components/ProjectCreate';
+import { ProjectDetailsDialog } from '../components/ProjectDetailsDialog';
+import { dateKey, projectDayKinds } from '../projects/calendar';
 
 const weekdayLabels = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const monthFormatter = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
@@ -51,6 +55,24 @@ function shiftPeriod(date: Date, view: CalendarView, direction: -1 | 1) {
 }
 
 export function HomePage() {
+  const context = useDemoRoom();
+  const projects = context?.room.projects ?? [];
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [existingId, setExistingId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [message, setMessage] = useState('');
+  const selectedProject = projects.find(project => project.id === selectedProjectId);
+  const existingProject = projects.find(project => project.id === existingId);
+  async function linkProject() {
+    if (!context || !selectedDay || !existingId || linking) return;
+    setLinking(true); setMessage('');
+    try {
+      const updated = await context.updateProject(existingId, { plannedDate: selectedDay });
+      setMessage(updated ? 'Projeto vinculado à data, sem iniciar execução.' : 'Não foi possível vincular. Confira a mensagem da sala.');
+    } catch { setMessage('Não foi possível vincular o projeto. Tente novamente.'); }
+    finally { setLinking(false); }
+  }
   const [view, setView] = useState<CalendarView>("month");
   const [referenceDate, setReferenceDate] = useState(() => new Date());
   const visibleDates = useMemo(() => getVisibleDates(referenceDate, view), [referenceDate, view]);
@@ -97,20 +119,36 @@ export function HomePage() {
             const dayClass = "calendar-day" + (isToday ? " is-today" : "") + (!isCurrentMonth && view === "month" ? " is-outside" : "");
             return (
               <div className={dayClass} key={date.getTime()}>
-                <span className="day-number">{date.getDate()}</span>
+                <button className="calendar-date-button" aria-label={`Projetos em ${dateKey(date)}`} onClick={() => { setSelectedDay(dateKey(date)); setExistingId(''); setMessage(''); }} type="button"><span className="day-number">{date.getDate()}</span></button>
                 {view === "day" && <span className="day-name">{new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(date)}</span>}
+                {projects.map(project => {
+                  const kinds = projectDayKinds(project, date);
+                  return kinds.length > 0 && <button aria-label={`Abrir ${project.name}: ${kinds.join(", ")}`} key={project.id} type="button" className={`calendar-project${kinds.includes('Pausa') ? ' has-pause' : ''}`} style={{ borderLeftColor: project.color ?? '#F5A623' }} onClick={() => setSelectedProjectId(project.id)} title={`${project.name} · ${kinds.join(' · ')}`}><strong>{project.name}</strong><small>{kinds.join(' · ')}</small></button>;
+                })}
               </div>
             );
           })}
         </div>
-        <div className="calendar-empty">
-          <EmptyState compact description="Os períodos dos projetos aparecerão aqui quando forem cadastrados." icon="calendar" title="Nenhum projeto neste período" />
-        </div>
+        {!projects.some(project => visibleDates.some(date => projectDayKinds(project, date).length)) && <div className="calendar-empty"><EmptyState compact description="Clique em um dia para planejar projetos. Novas execuções e pausas aparecerão na linha do tempo." icon="calendar" title="Nenhum projeto neste período" /></div>}
       </section>
 
+      {selectedDay && <section className="panel calendar-day-actions" aria-label={`Planejamento em ${selectedDay}`}>
+        <div className="project-state-heading"><h2>{selectedDay.split('-').reverse().join('/')}</h2><button type="button" className="text-button" onClick={() => setSelectedDay(null)}>Fechar planejamento</button></div>
+        {context ? <>
+          <ProjectCreate key={`${context.room.id}-${selectedDay}`} label="Criar projeto nesta data" initialPlannedDate={selectedDay} onCreated={setSelectedProjectId} />
+          <label htmlFor="calendar-existing">Selecionar projeto existente</label><select id="calendar-existing" value={existingId} disabled={linking} onChange={event => { setExistingId(event.target.value); setMessage(''); }}><option value="">Selecione um projeto</option>{projects.map(project => <option value={project.id} key={project.id}>{project.name}{project.completedAt ? ' · concluído' : ''}</option>)}</select>
+          <div className="form-actions"><button className="button button-secondary" disabled={!existingId} onClick={() => setSelectedProjectId(existingId)} type="button">Abrir projeto</button>{context.role !== 'worker' && <button className="button button-primary" type="button" disabled={!existingId || Boolean(existingProject?.completedAt || existingProject?.archivedAt) || linking} onClick={() => void linkProject()}>{linking ? 'Vinculando…' : 'Vincular à data'}</button>}</div>
+          {existingProject?.completedAt && <small>O ciclo concluído pode ser consultado, mas não pode ser alterado.</small>}
+          {existingProject?.plannedDate && <small>Data atual: {existingProject.plannedDate.split('-').reverse().join('/')}. Vincular substitui a data de planejamento.</small>}
+        </> : <p>Crie ou selecione uma sala para planejar seus projetos.</p>}
+        {message && <p role="status">{message}</p>}
+      </section>}
+
+      {selectedProject && <ProjectDetailsDialog key={selectedProject.id} project={selectedProject} onClose={() => setSelectedProjectId(null)} />}
+
       <section className="summary-strip" aria-label="Resumo">
-        <div className="summary-card"><span className="summary-label">Em execução</span><strong>0</strong><span className="summary-footnote">projetos ativos</span></div>
-        <div className="summary-card"><span className="summary-label">Pausados</span><strong>0</strong><span className="summary-footnote">aguardando retomada</span></div>
+        <div className="summary-card"><span className="summary-label">Em execução</span><strong>{projects.filter(project => !project.archivedAt && project.executionState === 'active').length}</strong><span className="summary-footnote">projetos ativos</span></div>
+        <div className="summary-card"><span className="summary-label">Pausados</span><strong>{projects.filter(project => !project.archivedAt && project.executionState === 'paused').length}</strong><span className="summary-footnote">aguardando retomada</span></div>
         <div className="summary-card summary-card-accent"><span className="summary-label">Tempo trabalhado</span><strong>—</strong><span className="summary-footnote">sessões ainda não habilitadas</span></div>
       </section>
     </div>

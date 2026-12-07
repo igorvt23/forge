@@ -1,0 +1,41 @@
+import { afterEach, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { DemoRoomProvider } from '../demo/DemoRoomContext';
+import { HomePage } from './HomePage';
+import { dateKey } from '../projects/calendar';
+afterEach(() => { cleanup(); sessionStorage.clear(); });
+it('cria pelo dia, mostra no calendário e abre os detalhes sem iniciar execução', async () => {
+  render(<DemoRoomProvider><HomePage /></DemoRoomProvider>);
+  const day = dateKey(new Date());
+  fireEvent.click(screen.getByRole('button', { name: `Projetos em ${day}` }));
+  fireEvent.click(screen.getByRole('button', { name: 'Criar projeto nesta data' }));
+  expect((screen.getByLabelText('Data de planejamento') as HTMLInputElement).value).toBe(day);
+  fireEvent.change(screen.getByLabelText('Nome do projeto'), { target: { value: 'Planejamento do dia' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Criar projeto' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Não iniciada')).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar detalhes' }));
+  fireEvent.click(screen.getByRole('button', { name: /Abrir Planejamento do dia:/ }));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+});
+it('vincula existente sem iniciar cronômetro e atualiza data no estado', async () => {
+  sessionStorage.setItem('forge-demo-state', JSON.stringify({ id: 'room', name: 'Sala', projects: [{ id: 'p', name: 'Existente', description: '', columnId: 'todo', executionState: 'idle', activities: [], pauseReason: null, createdAt: new Date().toISOString(), completedAt: null }] }));
+  render(<DemoRoomProvider><HomePage /></DemoRoomProvider>);
+  const day = dateKey(new Date());
+  fireEvent.click(screen.getByRole('button', { name: `Projetos em ${day}` }));
+  fireEvent.change(screen.getByLabelText('Selecionar projeto existente'), { target: { value: 'p' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular à data' }));
+  expect(await screen.findByText('Projeto vinculado à data, sem iniciar execução.')).toBeTruthy();
+  expect(JSON.parse(sessionStorage.getItem('forge-demo-state')!).projects[0]).toMatchObject({ plannedDate: day, executionState: 'idle' });
+});
+it('arquiva pela tela de detalhes e restaura no filtro de arquivados sem apagar atividades', async () => {
+  sessionStorage.setItem('forge-demo-state', JSON.stringify({ id: 'room', name: 'Sala', projects: [{ id: 'p', name: 'Arquivável', description: '', plannedDate: dateKey(new Date()), columnId: 'todo', executionState: 'idle', activities: [], pauseReason: null, createdAt: new Date().toISOString(), completedAt: null }] }));
+  render(<DemoRoomProvider><HomePage /></DemoRoomProvider>);
+  fireEvent.click(screen.getByRole('button', { name: /Abrir Arquivável:/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Arquivar projeto' }));
+  await screen.findByRole('button', { name: /Abrir Arquivável:/ });
+  expect(JSON.parse(sessionStorage.getItem('forge-demo-state')!).projects[0].archivedAt).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Abrir Arquivável:/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restaurar projeto' }));
+  expect(JSON.parse(sessionStorage.getItem('forge-demo-state')!).projects[0].archivedAt).toBeNull();
+});

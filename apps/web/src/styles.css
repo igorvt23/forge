@@ -322,6 +322,14 @@ h1 { margin-bottom: 0; font-size: clamp(27px, 3vw, 35px); font-weight: 600; lett
 .view-day .calendar-day { min-height: 135px; }
 .day-name { color: var(--text-muted); font-size: 11px; text-transform: capitalize; }
 .calendar-empty { padding: 7px 15px 13px; }
+.calendar-date-button { display: flex; width: 100%; min-height: 36px; background: transparent; color: inherit; border: 0; cursor: pointer; text-align: left; }
+.calendar-date-button:hover, .calendar-date-button:focus-visible { background: var(--accent-soft); border-radius: 6px; }
+.calendar-project { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border); border-left: 4px solid var(--amber); border-radius: 4px; background: var(--panel-raised); color: var(--text); text-align: left; cursor: pointer; }
+.calendar-project strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.calendar-project small { font-size: 9px; color: var(--text-muted); overflow-wrap: anywhere; }
+.calendar-project.has-pause { border-bottom-style: dashed; }
+.calendar-day-actions { display: grid; gap: 12px; padding: 20px; }
+.calendar-day-actions select { min-width: 0; width: 100%; }
 
 .empty-state { display: grid; justify-items: center; max-width: 370px; margin: 0 auto; padding: 31px 16px; text-align: center; }
 .empty-state.is-compact { padding: 11px 8px; }

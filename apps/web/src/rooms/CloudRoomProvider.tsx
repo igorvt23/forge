@@ -70,7 +70,9 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
   const value: DemoRoomContextValue | null = room ? {
     room,
     role: rooms.find(item => item.id === room.id)?.role as "worker" | "manager" | "admin",
-    createProject: async (name, description) => { const id = crypto.randomUUID(); return await command(id, { action: 'create', name, description }) ? id : ''; },
+    createProject: async (name, description, options) => { const id = crypto.randomUUID(); return await command(id, { action: 'create', name, description, ...options }) ? id : ''; },
+    updateProject: (id, details) => command(id, { action: 'update', ...details }),
+    archiveProject: (id, restore = false) => command(id, { action: restore ? 'restore' : 'archive' }),
     moveProject: (id, columnId) => command(id, { action: 'move', columnId }),
     startProject: id => command(id, { action: 'start' }),
     pauseProject: (id, reason) => command(id, { action: 'pause', reason }),

@@ -1,3 +1,4 @@
+import { ProjectFields } from "./ProjectFields";
 import { useEffect, useState, type FormEvent } from "react";
 import { getProjectProgress, projectColumns, useDemoRoom, type DemoProject, type ProjectColumnId } from "../demo/DemoRoomContext";
 import { Icon } from "./Icon";
@@ -9,11 +10,24 @@ interface ProjectDetailsDialogProps {
 
 export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogProps) {
   const roomContext = useDemoRoom();
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [fields, setFields] = useState({ name: project.name, description: project.description, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" });
+  async function saveDetails(event: FormEvent) {
+    event.preventDefault();
+    if (!roomContext || saving) return;
+    setSaving(true);
+    try {
+      const saved = await roomContext.updateProject(project.id, { ...fields, plannedDate: fields.plannedDate || null });
+      setMessage(saved ? "Dados do projeto atualizados." : "Não foi possível salvar. Confira a mensagem da sala.");
+      if (saved) setEditing(false);
+    } finally { setSaving(false); }
+  }
   const [activityTitle, setActivityTitle] = useState("");
   const [pauseReason, setPauseReason] = useState("");
   const [message, setMessage] = useState("");
   const progress = getProjectProgress(project);
-  const isCompleted = project.columnId === "done";
+  const isCompleted = project.columnId === "done" || Boolean(project.archivedAt);
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
@@ -63,6 +77,12 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
         </header>
 
         {project.description && <p className="project-dialog-description">{project.description}</p>}
+        {roomContext?.role !== 'worker' && <button className="button button-secondary compact-button" type="button" disabled={project.executionState === 'active'} onClick={async () => { if (await roomContext?.archiveProject(project.id, Boolean(project.archivedAt))) onClose(); else setMessage('Não foi possível arquivar. Pause o projeto e tente novamente.'); }}>{project.archivedAt ? 'Restaurar projeto' : 'Arquivar projeto'}</button>}
+        {project.archivedAt && <p>Projeto arquivado. Restaure para continuar trabalhando; um ciclo concluído permanece encerrado.</p>}
+
+        {!isCompleted && roomContext?.role !== "worker" && <button className="button button-secondary compact-button" type="button" onClick={() => { setFields({ name: project.name, description: project.description, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" }); setEditing(value => !value); }}>Editar projeto</button>}
+        {editing && <form className="project-create-form" onSubmit={saveDetails}><ProjectFields prefix="edit-project" value={fields} onChange={setFields} disabled={saving} /><button className="button button-primary" disabled={saving}>Salvar alterações</button></form>}
+        {project.plannedDate && <p>Planejado para {project.plannedDate.split("-").reverse().join("/")}</p>}
 
         <section className="project-progress-section" aria-label="Progresso do projeto">
           <div className="progress-label-row"><strong>Progresso</strong><span>{progress}%</span></div>
@@ -88,7 +108,7 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
           <select disabled={isCompleted} id="project-column" onChange={(event) => moveProject(event.target.value as ProjectColumnId)} value={project.columnId}>
             {projectColumns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
           </select>
-          {isCompleted && <small>O ciclo foi encerrado. Progresso permanece em 100%.</small>}
+          {project.columnId === 'done' && <small>O ciclo foi encerrado. Progresso permanece em 100%.</small>}
         </section>
 
         <section className="activity-section" aria-labelledby="activity-title">

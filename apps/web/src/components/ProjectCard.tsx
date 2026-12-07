@@ -8,10 +8,10 @@ interface ProjectCardProps {
 
 export function ProjectCard({ project, onOpen, onMove }: ProjectCardProps) {
   const progress = getProjectProgress(project);
-  const completed = project.columnId === "done";
+  const completed = project.columnId === "done" || Boolean(project.archivedAt);
 
   return (
-    <article className="project-card">
+    <article className="project-card" style={{ borderLeft: `3px solid ${project.color ?? "#F5A623"}` }}>
       <button className="project-card-title" onClick={onOpen} type="button">{project.name}</button>
       {project.description && <p className="project-card-description">{project.description}</p>}
       <div className="project-card-meta">

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Param, Query, Req, BadRequestException, ConflictException, ForbiddenException, NotFoundException, Inject } from '@nestjs/common';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.js';
-import { applyCommand, authorize, text, type Project } from './project-rules.js';
+import { applyCommand, authorize, text, projectMetadata, type Project } from './project-rules.js';
 import { createHash, randomBytes } from 'node:crypto';
 
 @Controller('rooms')
@@ -70,7 +70,7 @@ export class RoomsController {
       let project: Project;
       if (body.action === 'create') {
         if (snapshot.exists) return snapshot.data();
-        project = { id: projectId, name: text(body.name), description: body.description ? text(body.description, 4000) : '', columnId: 'backlog', executionState: 'idle', pauseReason: null, activities: [], createdAt: now, completedAt: null };
+        project = { id: projectId, name: text(body.name), description: '', color: '#F5A623', plannedDate: null, timeline: [], ...projectMetadata(body), columnId: 'backlog', executionState: 'idle', pauseReason: null, activities: [], createdAt: now, completedAt: null };
       } else {
         if (!snapshot.exists) throw new NotFoundException('Projeto não encontrado.');
         project = applyCommand(snapshot.data() as Project, body, roomSnapshot.data()?.activeProjectId ?? null, role, now);

@@ -59,3 +59,13 @@ Convite para conta com provedor de senha existente vincula sala/perfil sem redef
 Validação real: sala Validação Forge, criação pela interface, atividade e checklist, pausa com motivo preservando coluna, persistência após recarregar. Script scripts/validate-cloud.mjs valida via API duas execuções concorrentes (201/409), motivo vazio (400), conclusão e bloqueio de reabertura (409), conta existente sem redefinição, e-mail inválido (400), autorrebaixamento (409) e auditoria. Nenhum e-mail foi enviado a terceiros durante esses testes. Registros de validação permanecem identificados; os projetos de concorrência foram concluídos, sem exclusões.
 
 Para repetir explicitamente com dados de validação: node --env-file=apps/api/.env.local scripts/validate-cloud.mjs. Esse comando gera tokens apenas em memória, usa a conta admin autorizada e escreve somente na sala Validação Forge. Não executar como verificação automática de produção.
+
+## Calendário interativo e arquivamento
+
+Home permite clicar em qualquer dia para criar projeto com data planejada ou selecionar e vincular um existente. Planejamento é uma data civil YYYY-MM-DD, sem fuso e sem iniciar execução ou horas trabalhadas. Vincular outra data substitui o planejamento anterior. Clicar no cartão do calendário abre o mesmo detalhe usado em Projetos e Kanban. Nome, descrição, cor #RRGGBB e planejamento são editáveis por gestor/admin. A API valida entradas e registra a atualização na auditoria.
+
+Iniciar execução abre um segmento active; pausar fecha o segmento e abre paused com motivo; retomar fecha a pausa e abre outra execução; concluir fecha o segmento aberto. Instantes são UTC e a visualização usa o fuso do navegador. Registros antigos não recebem histórico inventado. Planejamentos e segmentos aparecem no mês, semana e dia, com cor de identificação e rótulos de estado. Esses períodos do projeto não representam sessões individuais de trabalho nem alimentam o cronômetro.
+
+Arquivar preserva documentos e atividades, retira o projeto do Kanban e filtros normais e permite consulta no filtro Arquivados. Projeto ativo deve ser pausado/concluído antes. Restaurar não reabre ciclo concluído. Arquivamento encerra a pausa aberta; restauração de projeto pausado inicia novo segmento, preservando o intervalo arquivado sem tempo atribuído. Datas e histórico permanecem consultáveis no calendário.
+
+Testes cobrem planejamento sem execução, datas inválidas, meia-noite sem ocupar o dia seguinte, pausas abertas, fluxo pela Home, cores, arquivamento/restauração e permissões. Integração real foi feita apenas na sala Validação Forge, com registros identificados. Horas individuais, ordenação manual/prioridades, colunas personalizadas e demais módulos da especificação seguem pendentes.

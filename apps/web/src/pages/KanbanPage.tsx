@@ -40,7 +40,7 @@ export function KanbanPage() {
       {roomContext ? (
         <div className="kanban-board" aria-label="Projetos por coluna do Kanban">
           {projectColumns.map((column) => {
-            const projects = roomContext.room.projects.filter((project) => project.columnId === column.id);
+            const projects = roomContext.room.projects.filter((project) => !project.archivedAt && project.columnId === column.id);
             return (
               <section
                 className="kanban-column"
