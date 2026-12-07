@@ -2,7 +2,7 @@
 
 ## Estado real
 
-Código disponível para salas, projetos, atividades, convites, auditoria de ações e tokens do Muse. Demo continua isolada em sessionStorage. Não houve publicação nem envio real de convite nesta etapa: ainda não há projeto Firebase configurado.
+Código disponível para salas, projetos, atividades, convites, auditoria de ações e tokens do Muse. Demo continua isolada em sessionStorage. Firebase configurado em 07/12/2026; conta admin provisionada e solicitação de e-mail aceita pelo Firebase. Não houve publicação da aplicação.
 
 Validações locais cobrem regras e escopo de tokens; não substituem homologação com Firestore real, e-mail e Muse. Ainda faltam logs de erros persistentes, paginação completa, atribuições de trabalhadores, saída de sala, sessões de cronômetro e testes transacionais com Firebase Emulator. Atividades ficam embutidas no documento do projeto nesta versão; migrar para subcoleção antes de volumes próximos ao limite de documento Firestore.
 
@@ -46,6 +46,6 @@ Confirmar entrega do e-mail, senha/confirmar, login, criação da sala, convite 
 
 ## Configuração em 07/12/2026
 
-Projeto Firebase criado: `forge-c805c`, plano Spark. App `Forge Web` registrado. Authentication Email/Password habilitado. Configuração pública gravada apenas nos arquivos .env.local ignorados pelo Git. Firestore criado e confirmado em São Paulo (southamerica-east1), com regras de acesso direto negado. Credencial administrativa ainda não está disponível no disco: o download no navegador interno não foi entregue. Nenhum convite enviado e nenhuma claim admin aplicada até confirmar a credencial.
+Projeto Firebase criado: `forge-c805c`, plano Spark. App `Forge Web` registrado. Authentication Email/Password habilitado. Configuração pública gravada apenas nos arquivos .env.local ignorados pelo Git. Firestore criado e confirmado em São Paulo (southamerica-east1), com regras de acesso direto negado. Credencial administrativa salva pelo usuário em .secrets/firebase-admin.json e validada para forge-c805c. Conta igorvianat@gmail.com provisionada com claim admin=true e disabled=false. Firebase aceitou a solicitação de envio do e-mail para definir senha. Leitura administrativa do Firestore validada sem gravar dados de teste. Entrega na caixa de entrada e login final ainda dependem do usuário.
 
 Após salvar a chave em `.secrets/firebase-admin.json`, executar `npm run setup:admin` na raiz. Os .env.local existentes apontam para o caminho absoluto da chave. API local inicia com `npm run dev:api`, na porta 3002, e carrega automaticamente apps/api/.env.local. O script de admin usa `node --env-file=apps/api/.env.local`. A pasta .secrets está ignorada e não deve ser publicada.
