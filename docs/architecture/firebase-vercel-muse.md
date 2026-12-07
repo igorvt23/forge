@@ -38,7 +38,7 @@ Base: `https://DOMINIO-API/api/v1`. Enviar `Authorization: Bearer forge_...` e J
 
 Definir conclusão explicitamente evita inverter checklist quando uma requisição é repetida. Estados inválidos retornam 400/409, permissão negada 403, token inválido 401. Projeto, trava de execução da sala e auditoria são escritos na mesma transação. Pausa preserva coluna; conclusão bloqueia novas alterações. Auditoria identifica origem web/muse e ID do token, nunca seu segredo.
 
-GET /rooms/{roomId}/audit?from=AAAA-MM-DD&to=AAAA-MM-DD exige admin, usa UTC e ordena do mais recente ao mais antigo; até 500 registros com aviso de truncamento. Interface começa no dia atual em UTC. Confirmar fuso de exibição antes de publicação.
+GET /rooms/{roomId}/audit?from=AAAA-MM-DD&to=AAAA-MM-DD exige admin, usa UTC e ordena do mais recente ao mais antigo; até 500 registros com aviso de truncamento e no máximo 366 dias por consulta (intervalo inválido: 400). Cada registro inclui actorName/actorEmail quando disponíveis. GET /rooms/{roomId}/members (admin) lista papel, nome e e-mail. Criação de sala e emissão/revogação de tokens também são auditadas. Interface começa no dia atual em UTC, na aba Administração. Confirmar fuso de exibição antes de publicação.
 
 ## Homologação pendente
 

@@ -78,13 +78,19 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
           <button aria-label="Fechar detalhes" className="icon-button" onClick={onClose} type="button"><Icon name="close" size={18} /></button>
         </header>
 
+        <div className="dialog-meta-row">
+          <span className="meta-chip"><span className="color-dot" style={{ background: project.color ?? "#F5A623" }} />Prioridade {project.priority ?? 100}</span>
+          <span className="meta-chip">{columns.find(column => column.id === project.columnId)?.label ?? project.columnId}</span>
+          {project.plannedDate && <span className="meta-chip">Planejado para {project.plannedDate.split("-").reverse().join("/")}</span>}
+          {project.archivedAt && <span className="meta-chip is-muted">Arquivado</span>}
+        </div>
         {project.description && <p className="project-dialog-description">{project.description}</p>}
-        {roomContext?.role !== 'worker' && <button className="button button-secondary compact-button" type="button" disabled={project.executionState === 'active'} onClick={async () => { if (await roomContext?.archiveProject(project.id, Boolean(project.archivedAt))) onClose(); else setMessage('Não foi possível arquivar. Pause o projeto e tente novamente.'); }}>{project.archivedAt ? 'Restaurar projeto' : 'Arquivar projeto'}</button>}
-        {project.archivedAt && <p>Projeto arquivado. Restaure para continuar trabalhando; um ciclo concluído permanece encerrado.</p>}
-
-        {!isCompleted && roomContext?.role !== "worker" && <button className="button button-secondary compact-button" type="button" onClick={() => { setFields({ name: project.name, description: project.description, priority: project.priority ?? 100, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" }); setEditing(value => !value); }}>Editar projeto</button>}
-        {editing && <form className="project-create-form" onSubmit={saveDetails}><ProjectFields prefix="edit-project" value={fields} onChange={setFields} disabled={saving} /><button className="button button-primary" disabled={saving}>Salvar alterações</button></form>}
-        {project.plannedDate && <p>Planejado para {project.plannedDate.split("-").reverse().join("/")}</p>}
+        {roomContext?.role !== 'worker' && <div className="dialog-actions">
+          {!isCompleted && <button className="subtle-button" type="button" aria-expanded={editing} onClick={() => { setFields({ name: project.name, description: project.description, priority: project.priority ?? 100, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" }); setEditing(value => !value); }}>{editing ? 'Cancelar edição' : 'Editar projeto'}</button>}
+          <button className="subtle-button" type="button" disabled={project.executionState === 'active'} title={project.executionState === 'active' ? 'Pause ou conclua antes de arquivar' : undefined} onClick={async () => { if (await roomContext?.archiveProject(project.id, Boolean(project.archivedAt))) onClose(); else setMessage('Não foi possível arquivar. Pause o projeto e tente novamente.'); }}>{project.archivedAt ? 'Restaurar projeto' : 'Arquivar projeto'}</button>
+        </div>}
+        {project.archivedAt && <p className="inline-feedback is-info">Projeto arquivado. Restaure para continuar trabalhando; um ciclo concluído permanece encerrado.</p>}
+        {editing && <form className="project-create-form dialog-edit-form" onSubmit={saveDetails}><ProjectFields prefix="edit-project" value={fields} onChange={setFields} disabled={saving} /><div className="form-actions"><button className="button button-primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar alterações'}</button></div></form>}
 
         <section className="project-progress-section" aria-label="Progresso do projeto">
           <div className="progress-label-row"><strong>Progresso</strong><span>{progress}%</span></div>
@@ -95,14 +101,14 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
         <section className="project-state-section">
           <div className="project-state-heading"><h3>Execução</h3><span className={`execution-badge state-${project.executionState}`}>{project.executionState === "active" ? "Em execução" : project.executionState === "paused" ? "Pausado" : isCompleted ? "Encerrado" : "Não iniciada"}</span></div>
           {project.executionState === "paused" && <p className="pause-reason"><strong>Motivo da pausa:</strong> {project.pauseReason}</p>}
-          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "idle" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("start")} type="button">Iniciar execução</button>}
+          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "idle" && <button className="button button-primary compact-button" onClick={() => handleExecutionAction("start")} type="button">Iniciar execução</button>}
           {!isCompleted && roomContext?.role !== "worker" && project.executionState === "active" && (
             <form className="pause-form" onSubmit={handlePause}>
               <label htmlFor="pause-reason">Motivo da pausa</label>
               <div className="inline-form-row"><input id="pause-reason" onChange={(event) => setPauseReason(event.target.value)} placeholder="Ex.: mudou o foco" required value={pauseReason} /><button className="button button-secondary compact-button" type="submit">Pausar</button></div>
             </form>
           )}
-          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "paused" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("resume")} type="button">Retomar</button>}
+          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "paused" && <button className="button button-primary compact-button" onClick={() => handleExecutionAction("resume")} type="button">Retomar</button>}
         </section>
 
         <TimerControls project={project} />

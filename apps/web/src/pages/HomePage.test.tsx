@@ -12,7 +12,7 @@ it('cria pelo dia, mostra no calendário e abre os detalhes sem iniciar execuç�
   expect((screen.getByLabelText('Data de planejamento') as HTMLInputElement).value).toBe(day);
   fireEvent.change(screen.getByLabelText('Nome do projeto'), { target: { value: 'Planejamento do dia' } });
   fireEvent.click(screen.getByRole('button', { name: 'Criar projeto' }));
-  const dialog = await screen.findByRole('dialog');
+  const dialog = await screen.findByRole('dialog', { name: 'Planejamento do dia' });
   expect(within(dialog).getByText('Não iniciada')).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar detalhes' }));
   fireEvent.click(screen.getByRole('button', { name: /Abrir Planejamento do dia:/ }));

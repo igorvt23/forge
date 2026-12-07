@@ -8,9 +8,10 @@ import { Icon } from "../components/Icon";
 interface SettingsPageProps {
   theme: AppTheme;
   onThemeChange: (theme: AppTheme) => void;
+  onOpenAdmin?: () => void;
 }
 
-export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
+export function SettingsPage({ theme, onThemeChange, onOpenAdmin }: SettingsPageProps) {
   const { user, resetPassword } = useAuth();
   const room = useDemoRoom();
   const [name, setName] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
       <section className="page-intro">
         <p className="eyebrow">PREFERÊNCIAS</p>
         <h2>Configure o Forge.</h2>
-        <p className="muted-copy">A identidade visual começa em Amber &amp; Graphite.</p>
+        <p className="muted-copy">Aparência, perfil e acesso à administração da sala.</p>
       </section>
 
       <section className="settings-section" aria-labelledby="appearance-title">
@@ -42,10 +43,16 @@ export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
 
       <section className="settings-section" aria-labelledby="profile-title">
         <div><p className="eyebrow">PERFIL</p><h3 id="profile-title">Dados pessoais</h3></div>
-        {user ? <form className="project-create-form" onSubmit={async event => { event.preventDefault(); if (busy) return; setBusy(true); try { await apiRequest(user, '/auth/preferences', { name, theme }); setMessage('Perfil e tema salvos na nuvem.'); } catch { setMessage('Não foi possível salvar o perfil.'); } finally { setBusy(false); } }}><label>Seu nome<input required maxLength={120} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label><p>{user.email}</p><button className="button button-primary" disabled={busy}>Salvar perfil e tema</button><button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await resetPassword(user.email ?? ''); setMessage('Solicitação de redefinição de senha enviada. Confira seu e-mail.'); } catch { setMessage('Não foi possível solicitar a redefinição.'); } finally { setBusy(false); } }}>Alterar minha senha por e-mail</button></form> : <p>A demonstração é temporária. Perfil e senha ficam disponíveis nas contas reais.</p>}
-        {message && <p role="status">{message}</p>}
+        {user ? <form className="project-create-form" onSubmit={async event => { event.preventDefault(); if (busy) return; setBusy(true); try { await apiRequest(user, '/auth/preferences', { name, theme }); setMessage('Perfil e tema salvos na nuvem.'); } catch { setMessage('Não foi possível salvar o perfil.'); } finally { setBusy(false); } }}><label className="field">Seu nome<input required maxLength={120} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label><p className="muted-copy">E-mail da conta: <strong>{user.email}</strong></p><div className="form-actions"><button type="button" className="subtle-button" disabled={busy} onClick={async () => { setBusy(true); try { await resetPassword(user.email ?? ''); setMessage('Solicitação de redefinição de senha enviada. Confira seu e-mail.'); } catch { setMessage('Não foi possível solicitar a redefinição.'); } finally { setBusy(false); } }}>Alterar minha senha por e-mail</button><button className="button button-primary" disabled={busy}>Salvar perfil e tema</button></div></form> : <p className="muted-copy">A demonstração é temporária. Perfil e senha ficam disponíveis nas contas reais.</p>}
+        {message && <p className="inline-feedback is-info" role="status">{message}</p>}
       </section>
-      <section className="settings-section" aria-labelledby="admin-title"><div><p className="eyebrow">ADMINISTRAÇÃO</p><h3 id="admin-title">Logs e auditoria</h3><p>{room?.role === 'admin' ? 'Abra Administração da sala, no seletor acima, para consultar registros e gerenciar convites e tokens do Muse.' : 'Somente admin/dev acessa os logs e a administração de contas.'}</p></div></section>
+      <section className="settings-section" aria-labelledby="admin-title">
+        <div className="settings-section-heading">
+          <div><p className="eyebrow">ADMINISTRAÇÃO</p><h3 id="admin-title">Logs e auditoria</h3></div>
+          {onOpenAdmin && <button className="button button-primary" type="button" onClick={onOpenAdmin}>Abrir administração</button>}
+        </div>
+        <p className="muted-copy">{room?.admin ? 'Convites, membros, tokens do Muse e logs da sala ficam na aba Administração.' : room?.role === 'admin' || !user ? 'Logs e administração estão disponíveis apenas em salas reais na nuvem.' : 'Somente admin/dev acessa os logs e a administração de contas.'}</p>
+      </section>
     </div>
   );
 }

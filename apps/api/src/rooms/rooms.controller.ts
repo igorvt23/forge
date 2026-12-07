@@ -5,11 +5,31 @@ import { applyCommand, authorize, text, projectMetadata, objectBody, type Projec
 import { createHash, randomBytes } from 'node:crypto';
 import { defaultColumns, validateColumns } from './board-rules.js';
 import { closeTimer, timerEnd, validateTimerStart } from './time-rules.js';
+import { auditLimit, parseAuditRange, withActors, type Person } from '../audit/audit-rules.js';
 
 @Controller('rooms')
 export class RoomsController {
   constructor(@Inject(FirebaseAdminService) private readonly firebase: FirebaseAdminService) {}
   private uid(request: AuthenticatedRequest) { return request.user!.uid; }
+  /** Resolves display name and e-mail for audit/member listings; failures degrade to IDs only. */
+  private async people(uids: string[]) {
+    const people = new Map<string, Person>();
+    const unique = [...new Set(uids.filter(uid => typeof uid === 'string' && uid))];
+    if (!unique.length) return people;
+    try {
+      const users = this.firebase.firestore.collection('users');
+      const profiles = await this.firebase.firestore.getAll(...unique.map(uid => users.doc(uid)));
+      for (const profile of profiles) people.set(profile.id, { uid: profile.id, name: profile.data()?.name ?? null, email: null });
+      for (let offset = 0; offset < unique.length; offset += 100) {
+        const result = await this.firebase.auth.getUsers(unique.slice(offset, offset + 100).map(uid => ({ uid })));
+        for (const account of result.users) {
+          const current = people.get(account.uid);
+          people.set(account.uid, { uid: account.uid, name: current?.name ?? account.displayName ?? null, email: account.email ?? null });
+        }
+      }
+    } catch { /* Identity enrichment is optional; IDs stay available. */ }
+    return people;
+  }
   private room(id: string) {
     if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new NotFoundException('Sala inválida.');
     return this.firebase.firestore.collection('rooms').doc(id);
@@ -73,6 +93,7 @@ export class RoomsController {
     batch.set(ref, { name, activeProjectId: null, columns: defaultColumns, boardVersion: 0, createdAt: new Date().toISOString() });
     batch.set(ref.collection('members').doc(uid), { role: 'admin' });
     batch.set(this.firebase.firestore.collection('users').doc(uid).collection('rooms').doc(ref.id), { name, role: 'admin' });
+    batch.set(ref.collection('audit').doc(), { at: new Date().toISOString(), actorId: uid, action: 'room-create', kind: 'action', source: 'web', roomName: name });
     await batch.commit(); return { id: ref.id, name, role: 'admin' };
   }
   @Get(':roomId/projects')
@@ -185,7 +206,7 @@ export class RoomsController {
       const activeId = roomSnapshot.data()?.activeProjectId ?? null;
       if (project.executionState === 'active') transaction.update(room, { activeProjectId: projectId });
       else if (activeId === projectId) transaction.update(room, { activeProjectId: null });
-      transaction.set(auditRef, { at: now, actorId: this.uid(request), action: body.action, projectId, kind: 'action', source: request.integration ? 'muse' : 'web', tokenId: request.integration?.tokenId ?? null });
+      transaction.set(auditRef, { at: now, actorId: this.uid(request), action: body.action, projectId, projectName: project.name, kind: 'action', source: request.integration ? 'muse' : 'web', tokenId: request.integration?.tokenId ?? null });
       return project;
     });
   }
@@ -196,7 +217,11 @@ export class RoomsController {
     const token = 'forge_' + randomBytes(32).toString('base64url');
     const tokenId = createHash('sha256').update(token).digest('hex');
     const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
-    await this.firebase.firestore.collection('integrationTokens').doc(tokenId).set({ uid: this.uid(request), roomId, expiresAt, revoked: false });
+    const batch = this.firebase.firestore.batch();
+    batch.set(this.firebase.firestore.collection('integrationTokens').doc(tokenId), { uid: this.uid(request), roomId, expiresAt, revoked: false });
+    // Only the SHA-256 identifier is audited; the secret is returned once and never stored.
+    batch.set(room.collection('audit').doc(), { at: new Date().toISOString(), actorId: this.uid(request), action: 'token-issue', tokenId, kind: 'action', source: 'web' });
+    await batch.commit();
     return { token, tokenId, expiresAt };
   }
   @Get(':roomId/integration-tokens')
@@ -217,18 +242,26 @@ export class RoomsController {
       const record = await transaction.get(ref);
       if (record.data()?.roomId !== roomId) throw new NotFoundException();
       transaction.update(ref, { revoked: true });
+      transaction.set(room.collection('audit').doc(), { at: new Date().toISOString(), actorId: this.uid(request), action: 'token-revoke', tokenId, kind: 'action', source: 'web' });
     });
     return { revoked: true };
+  }
+  @Get(':roomId/members')
+  async members(@Req() request: AuthenticatedRequest, @Param('roomId') roomId: string) {
+    const room = this.room(roomId); const member = await room.collection('members').doc(this.uid(request)).get();
+    if (member.data()?.role !== 'admin') throw new ForbiddenException('Somente admin consulta membros.');
+    const snapshot = await room.collection('members').get();
+    const people = await this.people(snapshot.docs.map(doc => doc.id));
+    return snapshot.docs.map(doc => ({ uid: doc.id, role: doc.data().role, name: people.get(doc.id)?.name ?? null, email: people.get(doc.id)?.email ?? null }));
   }
   @Get(':roomId/audit')
   async audit(@Req() request: AuthenticatedRequest, @Param('roomId') roomId: string, @Query('from') from: string, @Query('to') to: string) {
     const room = this.room(roomId); const member = await room.collection('members').doc(this.uid(request)).get();
     if (member.data()?.role !== 'admin') throw new ForbiddenException('Somente admin consulta auditoria.');
-    const today = new Date().toISOString().slice(0, 10);
-    const start = from ?? today; const end = to ?? today;
-    if (![start, end].every(day => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day) || start > end) throw new ForbiddenException('Intervalo inválido.');
-    const exclusiveEnd = new Date(end); exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
-    const result = await room.collection('audit').where('at', '>=', start).where('at', '<', exclusiveEnd.toISOString()).orderBy('at', 'desc').limit(500).get();
-    return { items: result.docs.map(doc => ({ id: doc.id, ...doc.data() })), truncated: result.size === 500 };
+    const range = parseAuditRange(from, to);
+    const result = await room.collection('audit').where('at', '>=', range.start).where('at', '<', range.exclusiveEnd).orderBy('at', 'desc').limit(auditLimit).get();
+    const items = result.docs.map(doc => ({ id: doc.id, ...doc.data() }) as { id: string; actorId?: string; targetId?: string });
+    const people = await this.people(items.flatMap(item => [item.actorId, item.targetId].filter((uid): uid is string => typeof uid === 'string')));
+    return { items: withActors(items, people), truncated: result.size === auditLimit, from: range.start, to: range.end };
   }
 }

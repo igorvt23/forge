@@ -45,7 +45,10 @@ export interface DemoRoom {
   projects: DemoProject[];
 }
 
+export type RoomApi = (path: string, body?: unknown) => Promise<any>;
 export interface DemoRoomContextValue {
+  /** Present only for admins of a real cloud room; the demo never calls the API. */
+  admin?: { roomId: string; api: RoomApi };
   userId?: string; activeTimer?: RunningTimer | null;
   timerAction: (projectId: string, action: "start" | "stop", endedAt?: string) => boolean | Promise<boolean>;
   saveColumns: (columns: BoardColumn[], targetColumnId: string) => boolean | Promise<boolean>;

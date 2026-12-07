@@ -63,3 +63,5 @@ Salas, projetos, atividades, convites, auditoria de ações e tokens dedicados a
 ## Versão atual
 
 Cronômetro individual com trava entre salas, revisão de sessão aberta, prioridades de produção, colunas configuráveis com migração transacional, calendário interativo, perfil/tema na nuvem e auditoria de ações/erros. Contrato OpenAPI público em `/api/v1/openapi.json`. Estado e validação: [release 0.2](docs/product/release-0.2.md).
+
+Release 0.3: aba Administração com membros, convites, tokens e logs (filtros, busca, CSV), barra de sala no layout, novo visual de cadastro/detalhe e ícones do site e do app instalável (PWA). Detalhes: [release 0.3](docs/product/release-0.3.md).

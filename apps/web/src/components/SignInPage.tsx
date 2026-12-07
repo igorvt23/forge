@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { Icon } from "./Icon";
 
 interface SignInPageProps {
   configured: boolean;
@@ -61,7 +60,7 @@ export function SignInPage({ configured, onSignIn, onResetPassword, onOpenDemo }
     <main className="auth-screen">
       <section className="auth-panel" aria-labelledby="signin-title">
         <a className="brand auth-brand" href="#signin" onClick={(event) => event.preventDefault()}>
-          <span className="brand-mark"><Icon name="spark" size={20} /></span>
+          <img className="brand-logo" src="/favicon.svg" alt="" width={32} height={32} />
           <span>forge</span>
         </a>
         <p className="eyebrow">ESPAÇO DE TRABALHO</p>

@@ -3,7 +3,9 @@ import { apiRequest } from "../api/client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { DemoRoomContext, type DemoRoom, type DemoRoomContextValue, type DemoProject, type RunningTimer } from '../demo/DemoRoomContext';
-import { RoomAdminPanel } from './RoomAdminPanel';
+import { RoomToolbarContext } from './RoomToolbar';
+import { Icon } from '../components/Icon';
+import { roleLabels } from './audit';
 
 export function CloudRoomProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -15,6 +17,7 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
   const [timerProjectId, setTimerProjectId] = useState<string | null>(null);
   const [activeTimer, setActiveTimer] = useState<RunningTimer | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const operationPending = useRef(false);
   const revision = useRef(0);
   const api = useCallback(async (path: string, body?: unknown) => {
@@ -93,7 +96,7 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
     try {
       const created = await api('', { name: name.trim() });
       setRooms(current => [...current, created]);
-      setRoom({ id: created.id, name: created.name, role: created.role, projects: [] }); setName('');
+      setRoom({ id: created.id, name: created.name, role: created.role, projects: [] }); setName(''); setCreatingRoom(false);
     } catch (failure) { setError((failure as Error).message); }
     finally { operationPending.current = false; setBusy(false); }
   }
@@ -110,6 +113,7 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
   }
   const value: DemoRoomContextValue | null = room ? {
     room, userId: user?.uid, activeTimer, saveColumns,
+    ...(room.role === 'admin' ? { admin: { roomId: room.id, api } } : {}),
     timerAction: (id, action, endedAt) => command(id, { action: action === "start" ? "timer-start" : "timer-stop", ...(endedAt ? { endedAt } : {}) }),
     role: (room.role ?? rooms.find(item => item.id === room.id)?.role) as "worker" | "manager" | "admin",
     createProject: async (name, description, options) => { const id = crypto.randomUUID(); return await command(id, { action: 'create', name, description, ...options }) ? id : ''; },
@@ -123,17 +127,36 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
     toggleActivity: async (id, activityId) => { const activity = room.projects.find(item => item.id === id)?.activities.find(item => item.id === activityId); await command(id, { action: 'set-activity', activityId, completed: !activity?.completedAt }); },
   } : null;
   const timerProject = room?.projects.find(project => project.id === timerProjectId);
-  return <>
-    <section className="panel" aria-label="Sala na nuvem" style={{ padding: '1rem' }}>
-      <label>Sala <select disabled={busy} value={room?.id ?? ''} onChange={event => void select(event.target.value)}><option value="" disabled>Selecione uma sala</option>{rooms.map(item => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}</select></label>
-      <button type="button" disabled={busy} onClick={() => void (room ? select(room.id) : load())}>Atualizar</button>
-      {room && <button type="button" disabled={busy} onClick={() => void leaveRoom()}>Sair desta sala</button>}
-      {admin && <form onSubmit={createRoom}><label>Nova sala <input disabled={busy} value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label><button disabled={busy || !name.trim()}>Criar sala</button></form>}
-      {!room && !error && <p>Crie ou selecione uma sala para cadastrar seus projetos.</p>}
-      {busy && <p role="status">Sincronizando…</p>}{error && <p role="alert">{error}</p>}
-      {room && value?.role === 'admin' && <RoomAdminPanel key={room.id} roomId={room.id} api={api} />}
+  const showCreate = admin && (creatingRoom || rooms.length === 0);
+  const toolbar = <div className="room-toolbar-stack">
+    <section className="room-toolbar" aria-label="Sala na nuvem">
+      <label className="room-select">
+        <span>Sala</span>
+        <select disabled={busy} value={room?.id ?? ''} onChange={event => void select(event.target.value)}>
+          <option value="" disabled>Selecione uma sala</option>
+          {rooms.map(item => <option key={item.id} value={item.id}>{item.name} · {roleLabels[item.role] ?? item.role}</option>)}
+        </select>
+      </label>
+      <span className={'sync-indicator' + (busy ? ' is-busy' : error ? ' is-error' : '')} role={busy ? 'status' : undefined}>{busy ? 'Sincronizando…' : error ? 'Falha na sincronização' : room ? 'Sincronizado' : 'Sem sala'}</span>
+      <div className="room-toolbar-actions">
+        <button className="subtle-button" type="button" disabled={busy} onClick={() => void (room ? select(room.id) : load())}><Icon name="refresh" size={15} /> Atualizar</button>
+        {admin && rooms.length > 0 && <button className="subtle-button" type="button" disabled={busy} aria-expanded={creatingRoom} onClick={() => setCreatingRoom(value => !value)}><Icon name="plus" size={15} /> Nova sala</button>}
+        {room && <button className="subtle-button" type="button" disabled={busy} onClick={() => { if (window.confirm(`Sair da sala "${room.name}"? Projetos e histórico continuam na sala; voltar exige novo convite.`)) void leaveRoom(); }}><Icon name="logout" size={15} /> Sair desta sala</button>}
+      </div>
+      {showCreate && <form className="room-create-form" onSubmit={createRoom}>
+        <label className="field">Nova sala<input disabled={busy} value={name} required maxLength={200} placeholder="Ex.: Produção 2027" onChange={event => setName(event.target.value)} /></label>
+        <button className="button button-primary" disabled={busy || !name.trim()}>Criar sala</button>
+      </form>}
+      {!room && !error && !busy && <p className="room-toolbar-note">{admin ? 'Crie ou selecione uma sala para cadastrar seus projetos.' : 'Você ainda não participa de nenhuma sala. Peça um convite ao admin.'}</p>}
+      {error && <p className="inline-feedback is-error" role="alert">{error}</p>}
     </section>
-    {activeTimer && <section className="panel" role="status" style={{ padding: '1rem' }}><p>Existe uma sessão de cronômetro em aberto desde {new Date(activeTimer.startedAt).toLocaleString('pt-BR')}. Revise o período ao retornar.</p><button type="button" disabled={busy} onClick={async () => { if (room?.id !== activeTimer.roomId) await select(activeTimer.roomId); setTimerProjectId(activeTimer.projectId); }}>Abrir projeto com cronômetro</button></section>}
+    {activeTimer && <section className="timer-banner" role="status">
+      <span className="timer-banner-icon"><Icon name="clock" size={18} /></span>
+      <p>Sessão de cronômetro aberta desde <strong>{new Date(activeTimer.startedAt).toLocaleString('pt-BR')}</strong>. Revise o período ao retornar.</p>
+      <button className="subtle-button" type="button" disabled={busy} onClick={async () => { if (room?.id !== activeTimer.roomId) await select(activeTimer.roomId); setTimerProjectId(activeTimer.projectId); }}>Abrir projeto com cronômetro</button>
+    </section>}
+  </div>;
+  return <RoomToolbarContext.Provider value={toolbar}>
     <DemoRoomContext.Provider value={value}>{children}{timerProject && <ProjectDetailsDialog key={timerProject.id} project={timerProject} onClose={() => setTimerProjectId(null)} />}</DemoRoomContext.Provider>
-  </>;
+  </RoomToolbarContext.Provider>;
 }
