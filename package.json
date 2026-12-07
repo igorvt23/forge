@@ -1,0 +1,29 @@
+{
+  "name": "forge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
+  },
+  "scripts": {
+    "dev:web": "npm run dev --workspace @forge/web",
+    "dev:api": "npm run start:dev --workspace @forge/api",
+    "build:web": "npm run build --workspace @forge/web",
+    "build:api": "npm run build --workspace @forge/api",
+    "test:web": "npm run test --workspace @forge/web",
+    "test:api": "npm run test --workspace @forge/api",
+    "typecheck:web": "npm run typecheck --workspace @forge/web",
+    "typecheck:api": "npm run typecheck --workspace @forge/api"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

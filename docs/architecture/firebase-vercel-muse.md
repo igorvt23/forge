@@ -1,0 +1,45 @@
+# Firebase, Vercel e Muse
+
+## Estado real
+
+Código disponível para salas, projetos, atividades, convites, auditoria de ações e tokens do Muse. Demo continua isolada em sessionStorage. Não houve publicação nem envio real de convite nesta etapa: ainda não há projeto Firebase configurado.
+
+Validações locais cobrem regras e escopo de tokens; não substituem homologação com Firestore real, e-mail e Muse. Ainda faltam logs de erros persistentes, paginação completa, atribuições de trabalhadores, saída de sala, sessões de cronômetro e testes transacionais com Firebase Emulator. Atividades ficam embutidas no documento do projeto nesta versão; migrar para subcoleção antes de volumes próximos ao limite de documento Firestore.
+
+## Configuração manual, antes de publicar
+
+1. Criar projeto no Firebase Console, ativar Authentication com Email/Password e Firestore. Aplicar as regras existentes que negam acesso direto ao banco.
+2. Registrar um app web e copiar a configuração pública para `apps/web/.env.local`, seguindo `.env.example` existente. Essa configuração identifica o projeto; não é senha.
+3. Configurar credencial administrativa fora do repositório: ADC no desenvolvimento; na Vercel usar variáveis protegidas FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY. Nunca usar prefixo VITE para credenciais administrativas.
+4. Configurar FIREBASE_WEB_API_KEY no ambiente de provisionamento. Executar `node scripts/setup-admin.mjs` com as variáveis carregadas. Esse comando cria/reutiliza `igorvianat@gmail.com`, preserva claims existentes, atribui admin e solicita ao Firebase e-mail para definir senha. Não foi executado sem credenciais.
+5. No modelo de e-mail de redefinição do Firebase, configurar a URL de ação para o domínio web do Forge. O app trata `mode=resetPassword&oobCode=...`, valida o link e exige senha e confirmação. Sem URL personalizada, o Firebase usa sua própria tela hospedada.
+6. Após login, admin cria a sala e envia convites pela administração da sala. A API cria/reutiliza a conta, vincula sala e perfil; o navegador solicita o e-mail ao Firebase. Falha de entrega não desfaz o vínculo: repetir o convite reenvia. Contas existentes também recebem redefinição de senha nesta versão.
+
+## Hospedagem futura: Vercel
+
+Usar dois projetos do monorepo: web com raiz apps/web, framework Vite e saída dist; API com raiz apps/api, framework NestJS e entrada src/main.ts. Habilitar acesso aos arquivos do monorepo fora da raiz se necessário. Configurar VITE_API_URL na web com a origem HTTPS da API e WEB_ORIGINS na API com as origens web permitidas. O entrypoint já segue o padrão documentado em https://vercel.com/docs/frameworks/backend/nestjs. A detecção/deploy da plataforma ainda precisa de homologação, especialmente o adaptador Node do NestJS 12. Não publicar nesta etapa.
+
+Para desenvolvimento: web usa proxy /api para 127.0.0.1:3002. Iniciar API com PORT=3002; o processo não lê .env sozinho. Carregar variáveis no shell ou usar Node --env-file com o build.
+
+## Contrato REST do Muse
+
+Admin gera token na administração da sala. Copiar imediatamente para o cofre do Muse. O token dura 30 dias; banco armazena apenas SHA-256. A tela permite revogar o token recém-gerado; revogação por ID também está disponível na API. Não registrar Bearer tokens em logs.
+
+Base: `https://DOMINIO-API/api/v1`. Enviar `Authorization: Bearer forge_...` e JSON. O token só alcança projetos da sala vinculada, e as permissões atuais do membro são consultadas a cada ação. Não permite convites, usuários ou outros tokens.
+
+- GET /rooms/{roomId}/projects: lista projetos.
+- POST /rooms/{roomId}/projects/{projectId}: executa comando. Usar UUID estável de projeto e atividade para repetir criação sem duplicar.
+- `{ "action": "create", "name": "Projeto", "description": "" }`
+- `{ "action": "move", "columnId": "done" }`
+- `{ "action": "start" }`, `{ "action": "resume" }`
+- `{ "action": "pause", "reason": "Mudou o foco" }`
+- `{ "action": "add-activity", "activityId": "UUID", "title": "Atividade" }`
+- `{ "action": "set-activity", "activityId": "UUID", "completed": true }`
+
+Definir conclusão explicitamente evita inverter checklist quando uma requisição é repetida. Estados inválidos retornam 400/409, permissão negada 403, token inválido 401. Projeto, trava de execução da sala e auditoria são escritos na mesma transação. Pausa preserva coluna; conclusão bloqueia novas alterações. Auditoria identifica origem web/muse e ID do token, nunca seu segredo.
+
+GET /rooms/{roomId}/audit?from=AAAA-MM-DD&to=AAAA-MM-DD exige admin, usa UTC e ordena do mais recente ao mais antigo; até 500 registros com aviso de truncamento. Interface começa no dia atual em UTC. Confirmar fuso de exibição antes de publicação.
+
+## Homologação pendente
+
+Confirmar entrega do e-mail, senha/confirmar, login, criação da sala, convite para cada perfil, acesso cruzado negado, concorrência de dois inícios, rollback da auditoria e token expirado/revogado pelo Muse. Testar API na Vercel antes da publicação final. Não declarar integração operacional antes dessas verificações.
