@@ -58,4 +58,8 @@ Base inicial: login Firebase por e-mail/senha, validação de tokens na API, Fir
 
 ## Evolução atual
 
-Salas, projetos, atividades, convites, auditoria de ações e tokens dedicados ao Muse possuem código de API e interface. Consulte [configuração, contrato e pendências](docs/architecture/firebase-vercel-muse.md). Homologação real depende da configuração Firebase. O envio do primeiro convite admin ainda não foi executado.
+Salas, projetos, atividades, convites, auditoria de ações e tokens dedicados ao Muse possuem código de API e interface. Consulte [configuração, contrato e pendências](docs/architecture/firebase-vercel-muse.md). Homologação real depende da configuração Firebase. Conta admin e envio inicial de senha já configurados e testados.
+
+## Versão atual
+
+Cronômetro individual com trava entre salas, revisão de sessão aberta, prioridades de produção, colunas configuráveis com migração transacional, calendário interativo, perfil/tema na nuvem e auditoria de ações/erros. Contrato OpenAPI público em `/api/v1/openapi.json`. Estado e validação: [release 0.2](docs/product/release-0.2.md).

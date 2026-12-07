@@ -1,3 +1,5 @@
+import { BoardEditor } from "../components/BoardEditor";
+import { compareProjects } from "../projects/order";
 import { ProjectCreate } from "../components/ProjectCreate";
 import { useState, type DragEvent } from "react";
 import { ProjectCard } from "../components/ProjectCard";
@@ -13,7 +15,7 @@ export function KanbanPage() {
 
   async function handleMove(projectId: string, columnId: ProjectColumnId) {
     if (!(await roomContext?.moveProject(projectId, columnId))) {
-      setMessage("Projeto concluído encerra o ciclo e não pode ser reaberto.");
+      setMessage("Não foi possível mover o projeto. Confira as permissões e a mensagem da sala.");
       return;
     }
     setMessage("");
@@ -36,11 +38,12 @@ export function KanbanPage() {
         <ProjectCreate onCreated={setSelectedProjectId} />
       </section>
 
+      <BoardEditor />
       {message && <p className="auth-message" role="status">{message}</p>}
       {roomContext ? (
         <div className="kanban-board" aria-label="Projetos por coluna do Kanban">
-          {projectColumns.map((column) => {
-            const projects = roomContext.room.projects.filter((project) => !project.archivedAt && project.columnId === column.id);
+          {(roomContext.room.columns ?? projectColumns).map((column) => {
+            const projects = roomContext.room.projects.filter((project) => !project.archivedAt && project.columnId === column.id).sort(compareProjects);
             return (
               <section
                 className="kanban-column"

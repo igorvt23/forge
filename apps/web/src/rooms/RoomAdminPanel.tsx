@@ -7,6 +7,8 @@ export function RoomAdminPanel({ roomId, api }: { roomId: string; api: Api }) {
   const today = new Date().toISOString().slice(0, 10);
   const [from, setFrom] = useState(today); const [to, setTo] = useState(today);
   const [logs, setLogs] = useState<Record<string, string>[]>([]);
+  const [kind, setKind] = useState('all'); const [search, setSearch] = useState('');
+  const [tokens, setTokens] = useState<{ tokenId: string; expiresAt: string; revoked: boolean }[]>([]);
   const [email, setEmail] = useState(''); const [role, setRole] = useState('worker');
   const [message, setMessage] = useState(''); const [token, setToken] = useState(''); const [tokenId, setTokenId] = useState('');
   const invitePending = useRef(false);
@@ -33,9 +35,11 @@ export function RoomAdminPanel({ roomId, api }: { roomId: string; api: Api }) {
     </form>
     <p>Logs: datas em UTC, mais recentes primeiro.</p><label>De<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Até<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
     <button type="button" onClick={() => void run(async () => { const result = await api(`/${roomId}/audit?from=${from}&to=${to}`); setLogs(result.items); if (result.truncated) setMessage('Exibindo os 500 registros mais recentes. Reduza o intervalo para ver mais.'); })}>Consultar logs</button>
-    <ul>{logs.map(log => <li key={log.id}>{log.at} · {log.action} · {log.actorId} · {log.source}</li>)}</ul>
+    <label>Tipo de registro<select value={kind} onChange={event => setKind(event.target.value)}><option value="all">Todos</option><option value="action">Ações</option><option value="error">Erros internos</option></select></label><label>Pesquisar ocorrências<input value={search} onChange={event => setSearch(event.target.value)} /></label>
+    <ul>{logs.filter(log => (kind === 'all' || log.kind === kind) && JSON.stringify(log).toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(log => <li key={log.id}>{log.at} · {log.action} · {log.actorId} · {log.source}{log.kind === 'error' && <> · {log.status} · {log.path} · {log.requestId}</>}</li>)}</ul>
     <button type="button" onClick={() => void run(async () => { const result = await api(`/${roomId}/integration-tokens`, {}); setToken(result.token); setTokenId(result.tokenId); setMessage(`Token válido até ${result.expiresAt}. Guarde no cofre do Muse.`); })}>Gerar token do Muse</button>
     {token && <><p>Copie agora. Este segredo não será salvo no navegador.</p><textarea aria-label="Token do Muse" readOnly value={token} /><button type="button" onClick={() => void run(async () => { await api(`/${roomId}/integration-tokens/${tokenId}/revoke`, {}); setToken(''); setMessage('Token revogado.'); })}>Revogar token</button></>}
+    <button type="button" onClick={() => void run(async () => setTokens(await api(`/${roomId}/integration-tokens`)))}>Listar meus tokens</button><ul>{tokens.map(item => <li key={item.tokenId}>{item.tokenId.slice(0, 12)}… · {item.expiresAt} · {item.revoked ? 'Revogado' : <button type="button" onClick={() => void run(async () => { await api(`/${roomId}/integration-tokens/${item.tokenId}/revoke`, {}); setTokens(await api(`/${roomId}/integration-tokens`)); setMessage('Token revogado.'); })}>Revogar acesso</button>}</li>)}</ul>
     {message && <p role="status">{message}</p>}
   </details>;
 }

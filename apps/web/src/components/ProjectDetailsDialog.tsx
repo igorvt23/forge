@@ -1,3 +1,4 @@
+import { TimerControls } from "./TimerControls";
 import { ProjectFields } from "./ProjectFields";
 import { useEffect, useState, type FormEvent } from "react";
 import { getProjectProgress, projectColumns, useDemoRoom, type DemoProject, type ProjectColumnId } from "../demo/DemoRoomContext";
@@ -10,9 +11,10 @@ interface ProjectDetailsDialogProps {
 
 export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogProps) {
   const roomContext = useDemoRoom();
+  const columns = roomContext?.room.columns ?? projectColumns;
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [fields, setFields] = useState({ name: project.name, description: project.description, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" });
+  const [fields, setFields] = useState({ name: project.name, description: project.description, priority: project.priority ?? 100, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" });
   async function saveDetails(event: FormEvent) {
     event.preventDefault();
     if (!roomContext || saving) return;
@@ -80,7 +82,7 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
         {roomContext?.role !== 'worker' && <button className="button button-secondary compact-button" type="button" disabled={project.executionState === 'active'} onClick={async () => { if (await roomContext?.archiveProject(project.id, Boolean(project.archivedAt))) onClose(); else setMessage('Não foi possível arquivar. Pause o projeto e tente novamente.'); }}>{project.archivedAt ? 'Restaurar projeto' : 'Arquivar projeto'}</button>}
         {project.archivedAt && <p>Projeto arquivado. Restaure para continuar trabalhando; um ciclo concluído permanece encerrado.</p>}
 
-        {!isCompleted && roomContext?.role !== "worker" && <button className="button button-secondary compact-button" type="button" onClick={() => { setFields({ name: project.name, description: project.description, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" }); setEditing(value => !value); }}>Editar projeto</button>}
+        {!isCompleted && roomContext?.role !== "worker" && <button className="button button-secondary compact-button" type="button" onClick={() => { setFields({ name: project.name, description: project.description, priority: project.priority ?? 100, color: project.color ?? "#F5A623", plannedDate: project.plannedDate ?? "" }); setEditing(value => !value); }}>Editar projeto</button>}
         {editing && <form className="project-create-form" onSubmit={saveDetails}><ProjectFields prefix="edit-project" value={fields} onChange={setFields} disabled={saving} /><button className="button button-primary" disabled={saving}>Salvar alterações</button></form>}
         {project.plannedDate && <p>Planejado para {project.plannedDate.split("-").reverse().join("/")}</p>}
 
@@ -93,20 +95,21 @@ export function ProjectDetailsDialog({ project, onClose }: ProjectDetailsDialogP
         <section className="project-state-section">
           <div className="project-state-heading"><h3>Execução</h3><span className={`execution-badge state-${project.executionState}`}>{project.executionState === "active" ? "Em execução" : project.executionState === "paused" ? "Pausado" : isCompleted ? "Encerrado" : "Não iniciada"}</span></div>
           {project.executionState === "paused" && <p className="pause-reason"><strong>Motivo da pausa:</strong> {project.pauseReason}</p>}
-          {!isCompleted && project.executionState === "idle" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("start")} type="button">Iniciar execução</button>}
-          {!isCompleted && project.executionState === "active" && (
+          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "idle" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("start")} type="button">Iniciar execução</button>}
+          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "active" && (
             <form className="pause-form" onSubmit={handlePause}>
               <label htmlFor="pause-reason">Motivo da pausa</label>
               <div className="inline-form-row"><input id="pause-reason" onChange={(event) => setPauseReason(event.target.value)} placeholder="Ex.: mudou o foco" required value={pauseReason} /><button className="button button-secondary compact-button" type="submit">Pausar</button></div>
             </form>
           )}
-          {!isCompleted && project.executionState === "paused" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("resume")} type="button">Retomar</button>}
+          {!isCompleted && roomContext?.role !== "worker" && project.executionState === "paused" && <button className="button button-secondary compact-button" onClick={() => handleExecutionAction("resume")} type="button">Retomar</button>}
         </section>
 
+        <TimerControls project={project} />
         <section className="project-column-section">
           <label htmlFor="project-column">Coluna do Kanban</label>
-          <select disabled={isCompleted} id="project-column" onChange={(event) => moveProject(event.target.value as ProjectColumnId)} value={project.columnId}>
-            {projectColumns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
+          <select disabled={isCompleted || roomContext?.role === "worker"} id="project-column" onChange={(event) => moveProject(event.target.value as ProjectColumnId)} value={project.columnId}>
+            {columns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
           </select>
           {project.columnId === 'done' && <small>O ciclo foi encerrado. Progresso permanece em 100%.</small>}
         </section>

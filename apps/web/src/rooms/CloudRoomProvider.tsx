@@ -1,6 +1,8 @@
+import { ProjectDetailsDialog } from "../components/ProjectDetailsDialog";
+import { apiRequest } from "../api/client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { DemoRoomContext, type DemoRoom, type DemoRoomContextValue, type DemoProject } from '../demo/DemoRoomContext';
+import { DemoRoomContext, type DemoRoom, type DemoRoomContextValue, type DemoProject, type RunningTimer } from '../demo/DemoRoomContext';
 import { RoomAdminPanel } from './RoomAdminPanel';
 
 export function CloudRoomProvider({ children }: { children: ReactNode }) {
@@ -10,66 +12,106 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
+  const [timerProjectId, setTimerProjectId] = useState<string | null>(null);
+  const [activeTimer, setActiveTimer] = useState<RunningTimer | null>(null);
   const [admin, setAdmin] = useState(false);
   const operationPending = useRef(false);
+  const revision = useRef(0);
   const api = useCallback(async (path: string, body?: unknown) => {
-    const token = await user!.getIdToken();
-    const response = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/v1/rooms${path}`, {
-      method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    const payload = await response.json().catch(() => { throw new Error('A API retornou uma resposta inválida. Confira se ela está iniciada.'); });
-    if (!response.ok) throw new Error(payload.message ?? 'Não foi possível processar a operação.');
-    return payload;
+    return apiRequest(user!, '/rooms' + path, body);
   }, [user]);
   async function load() {
     if (operationPending.current) return;
-    operationPending.current = true; setBusy(true);
+    operationPending.current = true; revision.current += 1; setBusy(true);
     try {
       setError('');
       setAdmin((await user!.getIdTokenResult()).claims.admin === true);
       const available = await api(''); setRooms(available);
       const selected = available.find((item: { id: string }) => item.id === room?.id) ?? available[0];
-      if (selected) { const projects = await api(`/${selected.id}/projects`); setRoom({ id: selected.id, name: selected.name, projects }); }
+      if (selected) { const state = await api(`/${selected.id}/state`); setRoom({ id: selected.id, name: selected.name, role: state.role, projects: state.projects ?? [], columns: state.columns, boardVersion: state.boardVersion ?? 0 }); setActiveTimer(state.timer ?? null); }
       else setRoom(null);
     }
     catch { setError('Não foi possível carregar as salas. Confira a conexão e a configuração da API.'); }
     finally { operationPending.current = false; setBusy(false); }
   }
   useEffect(() => { void load(); }, [user?.uid]);
+  useEffect(() => {
+    if (!room) return;
+    const roomId = room.id;
+    let disposed = false;
+    let refreshing = false;
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden' || operationPending.current || refreshing) return;
+      const expectedRevision = revision.current; refreshing = true;
+      try {
+        const state = await api(`/${roomId}/state`);
+        if (!disposed && !operationPending.current && revision.current === expectedRevision) {
+          setRoom(current => current?.id === roomId ? { ...current, role: state.role, projects: state.projects, columns: state.columns, boardVersion: state.boardVersion } : current);
+          setActiveTimer(state.timer ?? null);
+        }
+      } catch { if (!disposed) setError('A sincronização com a sala falhou. Clique em Atualizar para tentar novamente.'); }
+      finally { refreshing = false; }
+    };
+    const interval = setInterval(() => void refresh(), 15000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { disposed = true; clearInterval(interval); document.removeEventListener('visibilitychange', refresh); };
+  }, [room?.id, api]);
   async function select(id: string) {
     if (operationPending.current) return;
-    operationPending.current = true;
+    operationPending.current = true; revision.current += 1;
     setBusy(true); setError('');
-    try { const selected = rooms.find(item => item.id === id)!; const projects = await api(`/${id}/projects`); setRoom({ id, name: selected.name, projects }); }
+    try { const selected = rooms.find(item => item.id === id)!; const state = await api(`/${id}/state`); setRoom({ id, name: selected.name, role: state.role, projects: state.projects ?? [], columns: state.columns, boardVersion: state.boardVersion ?? 0 }); setActiveTimer(state.timer ?? null); }
     catch (failure) { setError((failure as Error).message); }
     finally { operationPending.current = false; setBusy(false); }
   }
   async function command(projectId: string, body: Record<string, unknown>) {
     if (!room || operationPending.current) return false;
-    operationPending.current = true;
+    operationPending.current = true; revision.current += 1;
     setBusy(true); setError('');
     try {
       const project: DemoProject = await api(`/${room.id}/projects/${projectId}`, body);
       setRoom(current => current && current.id === room.id ? { ...current, projects: [project, ...current.projects.filter(item => item.id !== project.id)] } : current);
+      if (project.openTimers?.[user!.uid]) setActiveTimer({ roomId: room.id, projectId, startedAt: project.openTimers[user!.uid] });
+      else setActiveTimer(current => current?.roomId === room.id && current.projectId === projectId ? null : current);
       return true;
     } catch (failure) { setError((failure as Error).message); return false; }
+    finally { operationPending.current = false; setBusy(false); }
+  }
+  async function leaveRoom() {
+    if (!room || operationPending.current) return;
+    operationPending.current = true; revision.current += 1; setBusy(true); setError('');
+    try {
+      await api(`/${room.id}/leave`, {});
+      setRooms(current => current.filter(item => item.id !== room.id)); setRoom(null); setTimerProjectId(null);
+    } catch (failure) { setError((failure as Error).message); }
     finally { operationPending.current = false; setBusy(false); }
   }
   async function createRoom(event: React.FormEvent) {
     event.preventDefault();
     if (operationPending.current) return;
-    operationPending.current = true; setBusy(true); setError('');
+    operationPending.current = true; revision.current += 1; setBusy(true); setError('');
     try {
       const created = await api('', { name: name.trim() });
       setRooms(current => [...current, created]);
-      setRoom({ id: created.id, name: created.name, projects: [] }); setName('');
+      setRoom({ id: created.id, name: created.name, role: created.role, projects: [] }); setName('');
     } catch (failure) { setError((failure as Error).message); }
     finally { operationPending.current = false; setBusy(false); }
   }
+  async function saveColumns(columns: import('../demo/DemoRoomContext').BoardColumn[], targetColumnId: string) {
+    if (!room || operationPending.current) return false;
+    operationPending.current = true; revision.current += 1; setBusy(true); setError('');
+    try {
+      const result = await api(`/${room.id}/board`, { columns, version: room.boardVersion ?? 0, targetColumnId });
+      const projects = await api(`/${room.id}/projects`);
+      setRoom(current => current?.id === room.id ? { ...current, columns: result.columns, boardVersion: result.version, projects } : current);
+      return true;
+    } catch (failure) { setError((failure as Error).message); return false; }
+    finally { operationPending.current = false; setBusy(false); }
+  }
   const value: DemoRoomContextValue | null = room ? {
-    room,
-    role: rooms.find(item => item.id === room.id)?.role as "worker" | "manager" | "admin",
+    room, userId: user?.uid, activeTimer, saveColumns,
+    timerAction: (id, action, endedAt) => command(id, { action: action === "start" ? "timer-start" : "timer-stop", ...(endedAt ? { endedAt } : {}) }),
+    role: (room.role ?? rooms.find(item => item.id === room.id)?.role) as "worker" | "manager" | "admin",
     createProject: async (name, description, options) => { const id = crypto.randomUUID(); return await command(id, { action: 'create', name, description, ...options }) ? id : ''; },
     updateProject: (id, details) => command(id, { action: 'update', ...details }),
     archiveProject: (id, restore = false) => command(id, { action: restore ? 'restore' : 'archive' }),
@@ -80,15 +122,18 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
     addActivity: (id, title) => command(id, { action: 'add-activity', title, activityId: crypto.randomUUID() }),
     toggleActivity: async (id, activityId) => { const activity = room.projects.find(item => item.id === id)?.activities.find(item => item.id === activityId); await command(id, { action: 'set-activity', activityId, completed: !activity?.completedAt }); },
   } : null;
+  const timerProject = room?.projects.find(project => project.id === timerProjectId);
   return <>
     <section className="panel" aria-label="Sala na nuvem" style={{ padding: '1rem' }}>
       <label>Sala <select disabled={busy} value={room?.id ?? ''} onChange={event => void select(event.target.value)}><option value="" disabled>Selecione uma sala</option>{rooms.map(item => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}</select></label>
       <button type="button" disabled={busy} onClick={() => void (room ? select(room.id) : load())}>Atualizar</button>
+      {room && <button type="button" disabled={busy} onClick={() => void leaveRoom()}>Sair desta sala</button>}
       {admin && <form onSubmit={createRoom}><label>Nova sala <input disabled={busy} value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label><button disabled={busy || !name.trim()}>Criar sala</button></form>}
       {!room && !error && <p>Crie ou selecione uma sala para cadastrar seus projetos.</p>}
       {busy && <p role="status">Sincronizando…</p>}{error && <p role="alert">{error}</p>}
-      {room && rooms.find(item => item.id === room.id)?.role === 'admin' && <RoomAdminPanel key={room.id} roomId={room.id} api={api} />}
+      {room && value?.role === 'admin' && <RoomAdminPanel key={room.id} roomId={room.id} api={api} />}
     </section>
-    <DemoRoomContext.Provider value={value}>{children}</DemoRoomContext.Provider>
+    {activeTimer && <section className="panel" role="status" style={{ padding: '1rem' }}><p>Existe uma sessão de cronômetro em aberto desde {new Date(activeTimer.startedAt).toLocaleString('pt-BR')}. Revise o período ao retornar.</p><button type="button" disabled={busy} onClick={async () => { if (room?.id !== activeTimer.roomId) await select(activeTimer.roomId); setTimerProjectId(activeTimer.projectId); }}>Abrir projeto com cronômetro</button></section>}
+    <DemoRoomContext.Provider value={value}>{children}{timerProject && <ProjectDetailsDialog key={timerProject.id} project={timerProject} onClose={() => setTimerProjectId(null)} />}</DemoRoomContext.Provider>
   </>;
 }

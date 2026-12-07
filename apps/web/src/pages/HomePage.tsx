@@ -1,3 +1,4 @@
+import { formatDuration } from "../projects/order";
 import { useMemo, useState } from "react";
 import type { CalendarView } from "../types";
 import { EmptyState } from "../components/EmptyState";
@@ -149,7 +150,7 @@ export function HomePage() {
       <section className="summary-strip" aria-label="Resumo">
         <div className="summary-card"><span className="summary-label">Em execução</span><strong>{projects.filter(project => !project.archivedAt && project.executionState === 'active').length}</strong><span className="summary-footnote">projetos ativos</span></div>
         <div className="summary-card"><span className="summary-label">Pausados</span><strong>{projects.filter(project => !project.archivedAt && project.executionState === 'paused').length}</strong><span className="summary-footnote">aguardando retomada</span></div>
-        <div className="summary-card summary-card-accent"><span className="summary-label">Tempo trabalhado</span><strong>—</strong><span className="summary-footnote">sessões ainda não habilitadas</span></div>
+        <div className="summary-card summary-card-accent"><span className="summary-label">Tempo trabalhado</span><strong>{formatDuration(projects.reduce((total, project) => total + (project.workedByUser?.[context?.userId ?? "demo"] ?? 0), 0))}</strong><span className="summary-footnote">seu tempo confirmado na sala</span></div>
       </section>
     </div>
   );

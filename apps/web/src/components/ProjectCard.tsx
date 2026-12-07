@@ -1,4 +1,4 @@
-import { getProjectProgress, projectColumns, type DemoProject, type ProjectColumnId } from "../demo/DemoRoomContext";
+import { getProjectProgress, projectColumns, useDemoRoom, type DemoProject, type ProjectColumnId } from "../demo/DemoRoomContext";
 
 interface ProjectCardProps {
   project: DemoProject;
@@ -7,6 +7,8 @@ interface ProjectCardProps {
 }
 
 export function ProjectCard({ project, onOpen, onMove }: ProjectCardProps) {
+  const context = useDemoRoom();
+  const columns = context?.room.columns ?? projectColumns;
   const progress = getProjectProgress(project);
   const completed = project.columnId === "done" || Boolean(project.archivedAt);
 
@@ -17,14 +19,14 @@ export function ProjectCard({ project, onOpen, onMove }: ProjectCardProps) {
       <div className="project-card-meta">
         {project.executionState === "active" && <span className="execution-badge state-active">Em execução</span>}
         {project.executionState === "paused" && <span className="execution-badge state-paused">Pausado</span>}
-        <span>{progress}%</span>
+        <span>Prioridade {project.priority ?? 100}</span><span>{progress}%</span>
       </div>
       <div aria-label={`Progresso ${progress}%`} className="progress-track"><span style={{ width: `${progress}%` }} /></div>
       {project.executionState === "paused" && project.pauseReason && <p className="project-card-pause">Pausa: {project.pauseReason}</p>}
       <label className="project-card-move">
         <span>Mover para</span>
-        <select aria-label={`Mover ${project.name}`} disabled={completed} onChange={(event) => onMove(event.target.value as ProjectColumnId)} value={project.columnId}>
-          {projectColumns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
+        <select aria-label={`Mover ${project.name}`} disabled={completed || context?.role === "worker"} onChange={(event) => onMove(event.target.value as ProjectColumnId)} value={project.columnId}>
+          {columns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
         </select>
       </label>
     </article>

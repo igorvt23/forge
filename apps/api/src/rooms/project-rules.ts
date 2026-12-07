@@ -1,16 +1,26 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { defaultColumns, type BoardColumn } from './board-rules.js';
 
 export type Role = 'worker' | 'manager' | 'admin';
+export function objectBody(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Envie um objeto JSON válido.');
+  return value as Record<string, unknown>;
+}
 export interface Project {
   id: string; name: string; description: string; columnId: string;
   executionState: 'idle' | 'active' | 'paused'; pauseReason: string | null;
   activities: { id: string; title: string; completedAt: string | null }[];
   createdAt: string; completedAt: string | null;
   color?: string; plannedDate?: string | null; archivedAt?: string | null;
+  priority?: number; openTimers?: Record<string, string>; workedMilliseconds?: number; workedByUser?: Record<string, number>;
   timeline?: { kind: 'active' | 'paused'; startedAt: string; endedAt: string | null; reason: string | null }[];
 }
 export function projectMetadata(input: Record<string, unknown>) {
-  const result: Partial<Pick<Project, 'name' | 'description' | 'color' | 'plannedDate'>> = {};
+  const result: Partial<Pick<Project, 'name' | 'description' | 'color' | 'plannedDate' | 'priority'>> = {};
+  if ('priority' in input) {
+    if (!Number.isSafeInteger(input.priority) || Number(input.priority) < 1) throw new BadRequestException('Prioridade deve ser um inteiro positivo. Menores valores vêm primeiro.');
+    result.priority = Number(input.priority);
+  }
   if ('name' in input) result.name = text(input.name);
   if ('description' in input) {
     if (typeof input.description !== 'string' || input.description.length > 4000) throw new BadRequestException('Descrição inválida.');
@@ -34,7 +44,7 @@ export function text(value: unknown, max = 200): string {
 export function authorize(role: unknown, management = false): asserts role is Role {
   if (!['worker', 'manager', 'admin'].includes(String(role)) || (management && role === 'worker')) throw new ForbiddenException('Ação não permitida para este perfil.');
 }
-export function applyCommand(project: Project, input: Record<string, unknown>, activeId: string | null, role: Role, now: string): Project {
+export function applyCommand(project: Project, input: Record<string, unknown>, activeId: string | null, role: Role, now: string, columns: BoardColumn[] = defaultColumns): Project {
   authorize(role, !['add-activity', 'set-activity'].includes(String(input.action)));
   if (input.action === 'archive' || input.action === 'restore') {
     if (project.executionState === 'active') throw new ConflictException('Pause ou conclua o projeto antes de arquivar.');
@@ -49,7 +59,7 @@ export function applyCommand(project: Project, input: Record<string, unknown>, a
   switch (input.action) {
     case 'update': Object.assign(next, projectMetadata(input)); break;
     case 'move':
-      if (!['backlog', 'todo', 'in-progress', 'review', 'done'].includes(String(input.columnId))) throw new BadRequestException('Coluna inválida.');
+      if (!columns.some(column => column.id === input.columnId)) throw new BadRequestException('Coluna inválida.');
       next.columnId = String(input.columnId);
       if (next.columnId === 'done') { next.completedAt = now; next.executionState = 'idle'; next.pauseReason = null; }
       break;

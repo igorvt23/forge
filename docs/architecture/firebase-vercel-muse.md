@@ -4,7 +4,7 @@
 
 Código disponível para salas, projetos, atividades, convites, auditoria de ações e tokens do Muse. Demo continua isolada em sessionStorage. Firebase configurado em 07/12/2026; conta admin provisionada e solicitação de e-mail aceita pelo Firebase. Não houve publicação da aplicação.
 
-Validações locais cobrem regras e escopo de tokens; não substituem homologação com Firestore real, e-mail e Muse. Ainda faltam logs de erros persistentes, paginação completa, atribuições de trabalhadores, saída de sala, sessões de cronômetro e testes transacionais com Firebase Emulator. Atividades ficam embutidas no documento do projeto nesta versão; migrar para subcoleção antes de volumes próximos ao limite de documento Firestore.
+Validações locais cobrem regras e escopo de tokens; não substituem homologação com Firestore real, e-mail e Muse. Cronômetro, saída de sala, logs internos e colunas configuráveis foram implementados. Paginação completa, atribuições individuais de trabalhadores e testes transacionais com Firebase Emulator permanecem como ampliação de cobertura; testes de integração atuais usam a sala identificada de validação no Firebase. Atividades ficam embutidas no documento do projeto nesta versão; migrar para subcoleção antes de volumes próximos ao limite de documento Firestore.
 
 ## Configuração manual, antes de publicar
 
@@ -68,4 +68,20 @@ Iniciar execução abre um segmento active; pausar fecha o segmento e abre pause
 
 Arquivar preserva documentos e atividades, retira o projeto do Kanban e filtros normais e permite consulta no filtro Arquivados. Projeto ativo deve ser pausado/concluído antes. Restaurar não reabre ciclo concluído. Arquivamento encerra a pausa aberta; restauração de projeto pausado inicia novo segmento, preservando o intervalo arquivado sem tempo atribuído. Datas e histórico permanecem consultáveis no calendário.
 
-Testes cobrem planejamento sem execução, datas inválidas, meia-noite sem ocupar o dia seguinte, pausas abertas, fluxo pela Home, cores, arquivamento/restauração e permissões. Integração real foi feita apenas na sala Validação Forge, com registros identificados. Horas individuais, ordenação manual/prioridades, colunas personalizadas e demais módulos da especificação seguem pendentes.
+Testes cobrem planejamento sem execução, datas inválidas, meia-noite sem ocupar o dia seguinte, pausas abertas, fluxo pela Home, cores, arquivamento/restauração e permissões. Integração real foi feita apenas na sala Validação Forge, com registros identificados. Horas individuais, prioridades e colunas personalizadas foram entregues na release 0.2, detalhada abaixo. Módulos técnicos progressivos da especificação inicial continuam separados do escopo operacional desta versão.
+
+## Release 0.2: cronômetro, produção e quadro
+
+Uma sessão aberta por usuário no conjunto de salas. Iniciar execução do projeto não inicia cronômetro; o usuário aciona Iniciar meu cronômetro. A trava fica em users/{uid}/runningTimer/current; início/fim e totais do projeto são gravados por transação. Pausar/concluir fecha todos os cronômetros abertos do projeto na mesma transação, preservando outros projetos. Sessões encerradas ficam em rooms/{roomId}/timeSessions. workedByUser acumula somente tempo confirmado por pessoa; workedMilliseconds acumula o esforço da equipe. Não usar esses campos como duração de calendário.
+
+Ao recarregar, o app avisa sobre sessão aberta mesmo em outra sala e permite abrir o projeto, continuar a sessão, encerrar agora ou informar fim real. API rejeita fim anterior ao início ou posterior ao horário atual. Até encerrar, a sessão é apenas uma prévia e não entra no total confirmado. A UI sincroniza estado a cada 15 segundos enquanto visível e ao retornar à aba; respostas antigas são descartadas se uma operação local começou durante a consulta. Endpoint /rooms/{roomId}/state consolida projetos, papel, quadro e timer para reduzir requisições e consultas duplicadas.
+
+Prioridade é inteiro positivo: menor valor vem primeiro, padrão 100. Projetos em execução têm precedência e são ordenados pela data de cadastro mais antiga. Depois entram prioridade e antiguidade, com ID como desempate. Mesma ordenação em Projetos e nas colunas do Kanban.
+
+Gestor/admin pode criar, renomear e reordenar colunas. IDs backlog, in-progress e done são estruturais, podem ser renomeados/reordenados e não removidos. Remover outra coluna exige destino preservado diferente de done; cartões (inclusive arquivados) migram na mesma transação. Versão do quadro evita sobrescrever edição concorrente (409). Mover cartão para coluna personalizada não inicia cronômetro nem altera execução. Colunas e prioridades também funcionam na demo, sem API.
+
+Perfil e tema são salvos em users/{uid}, sem aceitar UID do corpo da requisição. Senha é alterada pelo fluxo de e-mail Firebase. Logs registram erros internos com requestId, status, rota sem query, ator e origem; não armazenam headers, body ou stack do SDK para evitar credenciais. Registro de falha tem espera limitada e não impede resposta se o Firestore estiver indisponível. Erros 4xx comuns não geram escrita de auditoria por requisição. A consulta admin permite período, tipo e busca nos registros carregados, com aviso do limite de 500. Tokens de integração podem ser listados sem revelar segredos e revogados inclusive após recarregar.
+
+Sair de sala remove somente vínculo e índice pessoal, preservando projetos e histórico. Último admin não pode sair; cronômetro aberto na sala também bloqueia a saída. Reentrada depende de convite do admin.
+
+Contrato OpenAPI em /api/v1/openapi.json inclui timer-start, timer-stop, prioridades, quadro, preferências, saída de sala e escopo do Muse. Publicação na Vercel e conexão HTTPS externa do Muse continuam para a etapa de nuvem. Não há integração externa fictícia.

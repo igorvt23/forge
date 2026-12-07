@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "../auth/AuthContext";
+import { useDemoRoom } from "../demo/DemoRoomContext";
+import { apiRequest } from "../api/client";
 import type { AppTheme } from "../types";
 import { Icon } from "../components/Icon";
 
@@ -7,6 +11,10 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
+  const { user, resetPassword } = useAuth();
+  const room = useDemoRoom();
+  const [name, setName] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (user) void apiRequest(user, '/auth/preferences').then(data => setName(data.name)).catch(() => setMessage('Não foi possível carregar o perfil.')); }, [user]);
   return (
     <div className="page-stack">
       <section className="page-intro">
@@ -32,15 +40,12 @@ export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
         </div>
       </section>
 
-      <section className="settings-section settings-placeholder" aria-labelledby="profile-title">
-        <div><p className="eyebrow">PERFIL</p><h3 id="profile-title">Dados pessoais</h3><p className="muted-copy">Perfil e senha entram junto com a autenticação.</p></div>
-        <span className="coming-soon">Etapa futura</span>
+      <section className="settings-section" aria-labelledby="profile-title">
+        <div><p className="eyebrow">PERFIL</p><h3 id="profile-title">Dados pessoais</h3></div>
+        {user ? <form className="project-create-form" onSubmit={async event => { event.preventDefault(); if (busy) return; setBusy(true); try { await apiRequest(user, '/auth/preferences', { name, theme }); setMessage('Perfil e tema salvos na nuvem.'); } catch { setMessage('Não foi possível salvar o perfil.'); } finally { setBusy(false); } }}><label>Seu nome<input required maxLength={120} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label><p>{user.email}</p><button className="button button-primary" disabled={busy}>Salvar perfil e tema</button><button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await resetPassword(user.email ?? ''); setMessage('Solicitação de redefinição de senha enviada. Confira seu e-mail.'); } catch { setMessage('Não foi possível solicitar a redefinição.'); } finally { setBusy(false); } }}>Alterar minha senha por e-mail</button></form> : <p>A demonstração é temporária. Perfil e senha ficam disponíveis nas contas reais.</p>}
+        {message && <p role="status">{message}</p>}
       </section>
-
-      <section className="settings-section settings-placeholder" aria-labelledby="admin-title">
-        <div><p className="eyebrow">ADMINISTRAÇÃO</p><h3 id="admin-title">Logs e auditoria</h3><p className="muted-copy">A visualização será protegida pela API administrativa.</p></div>
-        <span className="coming-soon">Etapa futura</span>
-      </section>
+      <section className="settings-section" aria-labelledby="admin-title"><div><p className="eyebrow">ADMINISTRAÇÃO</p><h3 id="admin-title">Logs e auditoria</h3><p>{room?.role === 'admin' ? 'Abra Administração da sala, no seletor acima, para consultar registros e gerenciar convites e tokens do Muse.' : 'Somente admin/dev acessa os logs e a administração de contas.'}</p></div></section>
     </div>
   );
 }

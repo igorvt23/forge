@@ -1,3 +1,4 @@
+import { compareProjects } from "../projects/order";
 import { ProjectCreate } from "../components/ProjectCreate";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState";
@@ -31,7 +32,7 @@ export function ProjectsPage() {
   const roomContext = useDemoRoom();
   const [filter, setFilter] = useState<ProjectFilter>("all");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const projects = roomContext?.room.projects.filter((project) => matchesFilter(project, filter)) ?? [];
+  const projects = roomContext?.room.projects.filter((project) => matchesFilter(project, filter)).sort(compareProjects) ?? [];
   const selectedProject = roomContext?.room.projects.find((project) => project.id === selectedProjectId);
   const selectedFilter = projectFilters.find((item) => item.id === filter)?.label.toLowerCase();
 

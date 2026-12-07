@@ -8,7 +8,9 @@ export const projectColumns = [
   { id: "done", label: "Concluído" },
 ] as const;
 
-export type ProjectColumnId = (typeof projectColumns)[number]["id"];
+export type ProjectColumnId = string;
+export interface BoardColumn { id: string; label: string }
+export interface RunningTimer { roomId: string; projectId: string; startedAt: string }
 export type ExecutionState = "idle" | "active" | "paused";
 
 export interface DemoActivity {
@@ -17,11 +19,12 @@ export interface DemoActivity {
   completedAt: string | null;
 }
 
-export interface ProjectOptions { color?: string; plannedDate?: string | null }
+export interface ProjectOptions { priority?: number; color?: string; plannedDate?: string | null }
 export interface ProjectUpdate extends ProjectOptions { name?: string; description?: string }
 export interface ProjectPeriod { kind: "active" | "paused"; startedAt: string; endedAt: string | null; reason: string | null }
 export interface DemoProject extends ProjectOptions {
   archivedAt?: string | null;
+  openTimers?: Record<string, string>; workedMilliseconds?: number; workedByUser?: Record<string, number>;
   timeline?: ProjectPeriod[];
   id: string;
   name: string;
@@ -35,12 +38,17 @@ export interface DemoProject extends ProjectOptions {
 }
 
 export interface DemoRoom {
+  role?: "worker" | "manager" | "admin";
+  columns?: BoardColumn[]; boardVersion?: number;
   id: string;
   name: string;
   projects: DemoProject[];
 }
 
 export interface DemoRoomContextValue {
+  userId?: string; activeTimer?: RunningTimer | null;
+  timerAction: (projectId: string, action: "start" | "stop", endedAt?: string) => boolean | Promise<boolean>;
+  saveColumns: (columns: BoardColumn[], targetColumnId: string) => boolean | Promise<boolean>;
   role?: "worker" | "manager" | "admin";
   room: DemoRoom;
   createProject: (name: string, description: string, options?: ProjectOptions) => string | Promise<string>;
@@ -97,6 +105,27 @@ export function DemoRoomProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DemoRoomContextValue>(() => ({
     room,
+    userId: "demo",
+    activeTimer: room.projects.find(project => project.openTimers?.demo) ? { roomId: room.id, projectId: room.projects.find(project => project.openTimers?.demo)!.id, startedAt: room.projects.find(project => project.openTimers?.demo)!.openTimers!.demo } : null,
+    saveColumns: (columns, target) => {
+      if (!['backlog', 'in-progress', 'done'].every(id => columns.some(column => column.id === id)) || columns.some(column => !column.label.trim()) || new Set(columns.map(column => column.id)).size !== columns.length) return false;
+      const removed = (room.columns ?? projectColumns).filter(column => !columns.some(item => item.id === column.id));
+      if (removed.length && (target === 'done' || !columns.some(column => column.id === target))) return false;
+      setRoom(current => ({ ...current, columns, boardVersion: (current.boardVersion ?? 0) + 1, projects: current.projects.map(project => removed.some(column => column.id === project.columnId) ? { ...project, columnId: target } : project) }));
+      return true;
+    },
+    timerAction: (projectId, action, requestedEnd) => {
+      const project = room.projects.find(item => item.id === projectId);
+      if (!project) return false;
+      if (action === 'start') {
+        if (project.archivedAt || project.completedAt || project.executionState !== 'active' || room.projects.some(item => item.id !== projectId && item.openTimers?.demo)) return false;
+        setRoom(current => ({ ...current, projects: current.projects.map(item => item.id === projectId ? { ...item, openTimers: { ...item.openTimers, demo: item.openTimers?.demo ?? new Date().toISOString() } } : item) }));
+      } else {
+        if (requestedEnd && (!Number.isFinite(Date.parse(requestedEnd)) || Date.parse(requestedEnd) > Date.now() || Date.parse(requestedEnd) < Date.parse(project.openTimers?.demo ?? ''))) return false;
+        setRoom(current => ({ ...current, projects: current.projects.map(item => item.id === projectId ? closeDemoTimers(item, requestedEnd ?? new Date().toISOString()) : item) }));
+      }
+      return true;
+    },
     archiveProject: (projectId, restore = false) => {
       const project = room.projects.find(item => item.id === projectId);
       if (!project || project.executionState === 'active') return false;
@@ -110,6 +139,7 @@ export function DemoRoomProvider({ children }: { children: ReactNode }) {
         id: projectId,
         name,
         description,
+        priority: options?.priority ?? 100,
         color: options?.color ?? "#F5A623", plannedDate: options?.plannedDate ?? null, timeline: [],
         columnId: "backlog",
         executionState: "idle",
@@ -134,7 +164,7 @@ export function DemoRoomProvider({ children }: { children: ReactNode }) {
         projects: current.projects.map((project) => {
           if (project.id !== projectId || project.columnId === "done") return project;
           if (columnId === "done") {
-            return { ...project, timeline: recordPeriod(project, null), columnId, executionState: "idle", pauseReason: null, completedAt: new Date().toISOString() };
+            return { ...closeDemoTimers(project, new Date().toISOString()), timeline: recordPeriod(project, null), columnId, executionState: "idle", pauseReason: null, completedAt: new Date().toISOString() };
           }
           return { ...project, columnId };
         }),
@@ -163,7 +193,7 @@ export function DemoRoomProvider({ children }: { children: ReactNode }) {
         ...current,
         projects: current.projects.map((project) => {
           if (project.id !== projectId || project.executionState !== "active") return project;
-          return { ...project, timeline: recordPeriod(project, "paused", justification), executionState: "paused", pauseReason: justification };
+          return { ...closeDemoTimers(project, new Date().toISOString()), timeline: recordPeriod(project, "paused", justification), executionState: "paused", pauseReason: justification };
         }),
       }));
       return true;
@@ -230,4 +260,11 @@ function recordPeriod(project: DemoProject, kind: ProjectPeriod["kind"] | null, 
   const periods = (project.timeline ?? []).map(period => period.endedAt ? period : { ...period, endedAt: now });
   if (kind) periods.push({ kind, startedAt: now, endedAt: null, reason });
   return periods;
+}
+
+function closeDemoTimers(project: DemoProject, endedAt: string): DemoProject {
+  const startedAt = project.openTimers?.demo;
+  if (!startedAt) return project;
+  const elapsed = Math.max(0, Date.parse(endedAt) - Date.parse(startedAt));
+  return { ...project, openTimers: {}, workedMilliseconds: (project.workedMilliseconds ?? 0) + elapsed, workedByUser: { demo: (project.workedByUser?.demo ?? 0) + elapsed } };
 }

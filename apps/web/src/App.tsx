@@ -1,3 +1,4 @@
+import { apiRequest } from "./api/client";
 import { useEffect, useState } from "react";
 import { PrimaryNavigation } from "./components/PrimaryNavigation";
 import { Icon } from "./components/Icon";
@@ -39,6 +40,13 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void apiRequest(user, '/auth/preferences').then(data => { if (!cancelled && ['dark', 'light'].includes(data.theme)) setTheme(data.theme); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [user]);
 
   function enterDemo() {
     try {

@@ -5,3 +5,7 @@ graphify-out/
 .git/
 *.lock
 *.tsbuildinfo
+
+.secrets/
+.env
+.env.*
