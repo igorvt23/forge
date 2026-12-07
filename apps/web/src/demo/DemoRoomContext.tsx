@@ -36,6 +36,7 @@ export interface DemoRoom {
 }
 
 export interface DemoRoomContextValue {
+  role?: "worker" | "manager" | "admin";
   room: DemoRoom;
   createProject: (name: string, description: string) => string | Promise<string>;
   moveProject: (projectId: string, columnId: ProjectColumnId) => boolean | Promise<boolean>;

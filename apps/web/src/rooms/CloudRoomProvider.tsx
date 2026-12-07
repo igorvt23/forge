@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { DemoRoomContext, type DemoRoom, type DemoRoomContextValue, type DemoProject } from '../demo/DemoRoomContext';
 import { RoomAdminPanel } from './RoomAdminPanel';
@@ -11,39 +11,65 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [admin, setAdmin] = useState(false);
-  async function api(path: string, body?: unknown) {
+  const operationPending = useRef(false);
+  const api = useCallback(async (path: string, body?: unknown) => {
     const token = await user!.getIdToken();
     const response = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/v1/rooms${path}`, {
       method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const payload = await response.json();
+    const payload = await response.json().catch(() => { throw new Error('A API retornou uma resposta inválida. Confira se ela está iniciada.'); });
     if (!response.ok) throw new Error(payload.message ?? 'Não foi possível processar a operação.');
     return payload;
-  }
+  }, [user]);
   async function load() {
-    try { setError(''); setRooms(await api('')); setAdmin((await user!.getIdTokenResult()).claims.admin === true); }
+    if (operationPending.current) return;
+    operationPending.current = true; setBusy(true);
+    try {
+      setError('');
+      setAdmin((await user!.getIdTokenResult()).claims.admin === true);
+      const available = await api(''); setRooms(available);
+      const selected = available.find((item: { id: string }) => item.id === room?.id) ?? available[0];
+      if (selected) { const projects = await api(`/${selected.id}/projects`); setRoom({ id: selected.id, name: selected.name, projects }); }
+      else setRoom(null);
+    }
     catch { setError('Não foi possível carregar as salas. Confira a conexão e a configuração da API.'); }
+    finally { operationPending.current = false; setBusy(false); }
   }
   useEffect(() => { void load(); }, [user?.uid]);
   async function select(id: string) {
+    if (operationPending.current) return;
+    operationPending.current = true;
     setBusy(true); setError('');
     try { const selected = rooms.find(item => item.id === id)!; const projects = await api(`/${id}/projects`); setRoom({ id, name: selected.name, projects }); }
     catch (failure) { setError((failure as Error).message); }
-    finally { setBusy(false); }
+    finally { operationPending.current = false; setBusy(false); }
   }
   async function command(projectId: string, body: Record<string, unknown>) {
-    if (!room || busy) return false;
+    if (!room || operationPending.current) return false;
+    operationPending.current = true;
     setBusy(true); setError('');
     try {
       const project: DemoProject = await api(`/${room.id}/projects/${projectId}`, body);
-      setRoom(current => current ? { ...current, projects: [project, ...current.projects.filter(item => item.id !== project.id)] } : current);
+      setRoom(current => current && current.id === room.id ? { ...current, projects: [project, ...current.projects.filter(item => item.id !== project.id)] } : current);
       return true;
     } catch (failure) { setError((failure as Error).message); return false; }
-    finally { setBusy(false); }
+    finally { operationPending.current = false; setBusy(false); }
+  }
+  async function createRoom(event: React.FormEvent) {
+    event.preventDefault();
+    if (operationPending.current) return;
+    operationPending.current = true; setBusy(true); setError('');
+    try {
+      const created = await api('', { name: name.trim() });
+      setRooms(current => [...current, created]);
+      setRoom({ id: created.id, name: created.name, projects: [] }); setName('');
+    } catch (failure) { setError((failure as Error).message); }
+    finally { operationPending.current = false; setBusy(false); }
   }
   const value: DemoRoomContextValue | null = room ? {
     room,
+    role: rooms.find(item => item.id === room.id)?.role as "worker" | "manager" | "admin",
     createProject: async (name, description) => { const id = crypto.randomUUID(); return await command(id, { action: 'create', name, description }) ? id : ''; },
     moveProject: (id, columnId) => command(id, { action: 'move', columnId }),
     startProject: id => command(id, { action: 'start' }),
@@ -56,7 +82,8 @@ export function CloudRoomProvider({ children }: { children: ReactNode }) {
     <section className="panel" aria-label="Sala na nuvem" style={{ padding: '1rem' }}>
       <label>Sala <select disabled={busy} value={room?.id ?? ''} onChange={event => void select(event.target.value)}><option value="" disabled>Selecione uma sala</option>{rooms.map(item => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}</select></label>
       <button type="button" disabled={busy} onClick={() => void (room ? select(room.id) : load())}>Atualizar</button>
-      {admin && <form onSubmit={async event => { event.preventDefault(); try { await api('', { name }); setName(''); await load(); } catch (failure) { setError((failure as Error).message); } }}><label>Nova sala <input value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label><button>Criar sala</button></form>}
+      {admin && <form onSubmit={createRoom}><label>Nova sala <input disabled={busy} value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label><button disabled={busy || !name.trim()}>Criar sala</button></form>}
+      {!room && !error && <p>Crie ou selecione uma sala para cadastrar seus projetos.</p>}
       {busy && <p role="status">Sincronizando…</p>}{error && <p role="alert">{error}</p>}
       {room && rooms.find(item => item.id === room.id)?.role === 'admin' && <RoomAdminPanel key={room.id} roomId={room.id} api={api} />}
     </section>

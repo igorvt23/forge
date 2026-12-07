@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Param, Query, Req, ForbiddenException, NotFoundException, Inject } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Query, Req, BadRequestException, ConflictException, ForbiddenException, NotFoundException, Inject } from '@nestjs/common';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.js';
 import { applyCommand, authorize, text, type Project } from './project-rules.js';
@@ -39,8 +39,9 @@ export class RoomsController {
     const room = this.room(roomId); const member = await room.collection('members').doc(this.uid(request)).get();
     if (member.data()?.role !== 'admin') throw new ForbiddenException('Somente admin convida pessoas.');
     const email = text(body.email, 254).toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ForbiddenException('E-mail inválido.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
     const role = body.role; authorize(role);
+    if (email === request.user?.email?.toLowerCase() && role !== 'admin') throw new ConflictException('Você não pode remover seu próprio perfil admin por um convite.');
     let account;
     try { account = await this.firebase.auth.getUserByEmail(email); }
     catch (error) {
@@ -55,7 +56,7 @@ export class RoomsController {
     batch.set(room.collection('audit').doc(), { at: new Date().toISOString(), actorId: this.uid(request), action: 'invite', targetId: account.uid, role, kind: 'action', source: 'web' });
     await batch.commit();
     // Delivery uses Firebase Authentication's password setup e-mail in the client.
-    return { email, uid: account.uid, role };
+    return { email, uid: account.uid, role, requiresPasswordSetup: !account.providerData.some(provider => provider.providerId === 'password') };
   }
   @Post(':roomId/projects/:projectId')
   async command(@Req() request: AuthenticatedRequest, @Param('roomId') roomId: string, @Param('projectId') projectId: string, @Body() body: Record<string, unknown>) {

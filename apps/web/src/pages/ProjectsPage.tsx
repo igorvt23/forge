@@ -1,3 +1,4 @@
+import { ProjectCreate } from "../components/ProjectCreate";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ProjectCard } from "../components/ProjectCard";
@@ -39,6 +40,8 @@ export function ProjectsPage() {
         <h2>Todos os projetos, com contexto.</h2>
         <p className="muted-copy">Acompanhe prioridades, status e histórico de cada iniciativa.</p>
       </section>
+
+      <ProjectCreate onCreated={setSelectedProjectId} />
 
       <div aria-label="Filtrar projetos por status" className="filter-row" role="group">
         {projectFilters.map((item) => {
