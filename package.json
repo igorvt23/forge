@@ -20,7 +20,8 @@
     "test:web": "npm run test --workspace @forge/web",
     "test:api": "npm run test --workspace @forge/api",
     "typecheck:web": "npm run typecheck --workspace @forge/web",
-    "typecheck:api": "npm run typecheck --workspace @forge/api"
+    "typecheck:api": "npm run typecheck --workspace @forge/api",
+    "setup:admin": "node --env-file=apps/api/.env.local scripts/setup-admin.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",

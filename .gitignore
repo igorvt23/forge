@@ -8,3 +8,5 @@ coverage/
 graphify-out/
 *.log
 *.tsbuildinfo
+
+.secrets/

@@ -43,3 +43,9 @@ GET /rooms/{roomId}/audit?from=AAAA-MM-DD&to=AAAA-MM-DD exige admin, usa UTC e o
 ## Homologação pendente
 
 Confirmar entrega do e-mail, senha/confirmar, login, criação da sala, convite para cada perfil, acesso cruzado negado, concorrência de dois inícios, rollback da auditoria e token expirado/revogado pelo Muse. Testar API na Vercel antes da publicação final. Não declarar integração operacional antes dessas verificações.
+
+## Configuração em 07/12/2026
+
+Projeto Firebase criado: `forge-c805c`, plano Spark. App `Forge Web` registrado. Authentication Email/Password habilitado. Configuração pública gravada apenas nos arquivos .env.local ignorados pelo Git. Firestore criado e confirmado em São Paulo (southamerica-east1), com regras de acesso direto negado. Credencial administrativa ainda não está disponível no disco: o download no navegador interno não foi entregue. Nenhum convite enviado e nenhuma claim admin aplicada até confirmar a credencial.
+
+Após salvar a chave em `.secrets/firebase-admin.json`, executar `npm run setup:admin` na raiz. Os .env.local existentes apontam para o caminho absoluto da chave. API local inicia com `npm run dev:api`, na porta 3002, e carrega automaticamente apps/api/.env.local. O script de admin usa `node --env-file=apps/api/.env.local`. A pasta .secrets está ignorada e não deve ser publicada.

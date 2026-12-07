@@ -2,6 +2,7 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Inject,
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -24,8 +25,8 @@ const invalidTokenCodes = new Set([
 @Injectable()
 export class FirebaseAuthGuard implements CanActivate {
   constructor(
-    private readonly reflector: Reflector,
-    private readonly firebase: FirebaseAdminService,
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(FirebaseAdminService) private readonly firebase: FirebaseAdminService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
