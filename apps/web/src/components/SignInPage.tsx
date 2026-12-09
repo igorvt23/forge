@@ -57,7 +57,18 @@ export function SignInPage({ configured, onSignIn, onResetPassword, onOpenDemo }
   }
 
   return (
-    <main className="auth-screen">
+    <main className="auth-screen auth-split">
+      <section className="auth-showcase" aria-label="Sobre o Forge">
+        <p className="eyebrow">CENTRAL DE PROJETOS</p>
+        <h2>Seus projetos, <span>do plano à entrega.</span></h2>
+        <p className="muted-copy">Kanban, calendário, cronômetro individual e auditoria da equipe em um só lugar.</p>
+        <img className="auth-hero" src="/hero.svg" alt="Ilustração do Forge com quadro Kanban, progresso dos projetos e cronômetro" width={640} height={520} />
+        <ul className="auth-features">
+          <li>Um projeto em execução por vez, com pausa justificada</li>
+          <li>Horas confirmadas por pessoa</li>
+          <li>Logs de ações e erros para o admin</li>
+        </ul>
+      </section>
       <section className="auth-panel" aria-labelledby="signin-title">
         <a className="brand auth-brand" href="#signin" onClick={(event) => event.preventDefault()}>
           <img className="brand-logo" src="/favicon.svg" alt="" width={32} height={32} />

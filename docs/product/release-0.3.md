@@ -11,6 +11,8 @@
 - Cabeçalho mostra sala e papel reais (removidos os rótulos provisórios “NEXUS READY” e “INÍCIO DO PROJETO”).
 - Cadastro de projeto em modal, campos em grade, detalhe do projeto com chips de prioridade/coluna/planejamento e ações compactas; editor de colunas alinhado; Kanban aceita qualquer quantidade de colunas.
 - Ícone do site (`favicon.svg` + PNG 32) e do app instalável: `manifest.webmanifest`, ícones 192/512, maskable 512 e `apple-touch-icon` 180. Não há service worker: o app não guarda dados offline.
+- Tela de entrada com ilustração do sistema (`hero.svg`) e imagem de compartilhamento 1200×630 (`og-image.png`) com metatags Open Graph/Twitter.
+- API escuta em 0.0.0.0 quando roda na Vercel (`VERCEL`), preparando a publicação.
 - Origem CORS padrão de desenvolvimento corrigida para a porta do Vite (5173).
 
 ## Validação
