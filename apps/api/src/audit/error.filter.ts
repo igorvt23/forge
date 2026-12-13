@@ -13,15 +13,17 @@ export class AuditErrorFilter implements ExceptionFilter {
     const request = context.getRequest<AuthenticatedRequest>();
     const status = error instanceof HttpException ? error.getStatus() : 500;
     const requestId = randomUUID();
-    const roomId = request.url?.match(/^\/api\/v1\/rooms\/([a-zA-Z0-9_-]{1,100})(?:\/|$)/)?.[1];
+    const roomId = request.url?.match(/^\/api\/v1\/rooms\/([a-zA-Z0-9_-]{1,100})(?:\/|$)/)?.[1] ?? request.integration?.roomId;
     if (status >= 500 && roomId && request.user) {
       // Never store headers, payloads, exception objects or SDK stacks: they may contain secrets.
       let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        await Promise.race([
-          this.firebase.firestore.collection('rooms').doc(roomId).collection('audit').doc(requestId).set({ at: new Date().toISOString(), kind: 'error', action: 'request-error', message: 'Falha interna na operação.', status, requestId, actorId: request.user.uid, source: request.integration ? 'muse' : 'web', method: request.method ?? '', path: (request.url ?? '').split('?')[0] }),
-          new Promise<void>(resolve => { timeout = setTimeout(resolve, 1500); }),
-        ]);
+        // The write may fail after the timeout wins the race; handling it here prevents an unhandled rejection
+        // from terminating the serverless process.
+        const actorId = request.user.uid;
+        const write = Promise.resolve().then(() => this.firebase.firestore.collection('rooms').doc(roomId).collection('audit').doc(requestId).set({ at: new Date().toISOString(), kind: 'error', action: 'request-error', message: 'Falha interna na operação.', status, requestId, actorId: actorId, source: request.integration ? 'muse' : 'web', method: request.method ?? '', path: (request.url ?? '').split('?')[0] }))
+          .catch(() => { console.error('Não foi possível registrar a falha de requisição:', requestId); });
+        await Promise.race([write, new Promise<void>(resolve => { timeout = setTimeout(resolve, 1500); })]);
       } catch { console.error('Não foi possível registrar a falha de requisição:', requestId); }
       finally { if (timeout) clearTimeout(timeout); }
     }

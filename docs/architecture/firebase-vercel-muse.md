@@ -23,6 +23,8 @@ Para desenvolvimento: web usa proxy /api para 127.0.0.1:3002. Iniciar API com PO
 
 ## Contrato REST do Muse
 
+A API dedicada do JARVIS (`/api/v1/jarvis`, sala derivada do token, sem DELETE) está em `integracao-jarvis.md`. As rotas abaixo continuam válidas.
+
 Admin gera token na administração da sala. Copiar imediatamente para o cofre do Muse. O token dura 30 dias; banco armazena apenas SHA-256. A tela permite revogar o token recém-gerado; revogação por ID também está disponível na API. Não registrar Bearer tokens em logs.
 
 Base: `https://DOMINIO-API/api/v1`. Enviar `Authorization: Bearer forge_...` e JSON. O token só alcança projetos da sala vinculada, e as permissões atuais do membro são consultadas a cada ação. Não permite convites, usuários ou outros tokens.

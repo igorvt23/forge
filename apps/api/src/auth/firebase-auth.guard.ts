@@ -47,8 +47,9 @@ export class FirebaseAuthGuard implements CanActivate {
       if (!record || record.revoked || Date.parse(record.expiresAt) <= Date.now() || !Number.isFinite(Date.parse(record.expiresAt))) throw new UnauthorizedException('Token de integração inválido ou expirado.');
       const path = new URL(request.url ?? '/', 'http://localhost').pathname;
       // Integration credentials cannot reach accounts, invitations or token administration.
-      const allowed = `/api/v1/rooms/${record.roomId}/projects`;
-      if (path !== allowed && !path.startsWith(allowed + '/')) throw new UnauthorizedException('Token restrito aos projetos da sala vinculada.');
+      // The JARVIS API derives the room from this token, so it never accepts a room chosen by the caller.
+      const allowed = [`/api/v1/rooms/${record.roomId}/projects`, '/api/v1/jarvis'];
+      if (!allowed.some(prefix => path === prefix || path.startsWith(prefix + '/'))) throw new UnauthorizedException('Token restrito aos projetos da sala vinculada.');
       request.user = { uid: record.uid } as DecodedIdToken;
       request.integration = { tokenId, roomId: record.roomId };
       return true;

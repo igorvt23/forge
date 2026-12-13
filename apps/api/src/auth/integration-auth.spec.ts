@@ -18,10 +18,15 @@ describe('token dedicado ao Muse', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request).toMatchObject({ user: { uid: 'igor' }, integration: { roomId: 'r1' } });
   });
+  it.each(['/api/v1/jarvis', '/api/v1/jarvis/projects', '/api/v1/jarvis/projects/p1/tasks?x=1'])('aceita rotas JARVIS com sala derivada do token: %s', async path => {
+    const { guard, context, request } = setup(valid, path);
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request).toMatchObject({ integration: { roomId: 'r1' } });
+  });
   it.each([undefined, { ...valid, revoked: true }, { ...valid, expiresAt: '2000-01-01' }, { ...valid, expiresAt: 'invalid' }])('rejeita token inválido, expirado ou revogado', async record => {
     const { guard, context } = setup(record); await expect(guard.canActivate(context)).rejects.toThrow();
   });
-  it.each(['/api/v1/rooms/r2/projects', '/api/v1/rooms/r1/integration-tokens', '/api/v1/auth/me', '/api/v1/rooms/r1/projects-other'])('impede acesso fora do escopo: %s', async path => {
+  it.each(['/api/v1/rooms/r2/projects', '/api/v1/rooms/r1/integration-tokens', '/api/v1/auth/me', '/api/v1/rooms/r1/projects-other', '/api/v1/jarvis-admin'])('impede acesso fora do escopo: %s', async path => {
     const { guard, context } = setup(valid, path); await expect(guard.canActivate(context)).rejects.toThrow();
   });
 });

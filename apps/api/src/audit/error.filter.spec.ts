@@ -21,3 +21,21 @@ it('não cria escrita no banco para cada erro de validação', async () => {
   await new AuditErrorFilter({ httpAdapter: { reply } } as unknown as HttpAdapterHost, firebase).catch(new BadRequestException('Inválido'), host);
   expect(reply.mock.calls[0][2]).toBe(400);
 });
+it('falha tardia ao gravar o log não vira rejeição não tratada', async () => {
+  vi.useFakeTimers();
+  const unhandled = vi.fn(); process.on('unhandledRejection', unhandled);
+  try {
+    let fail!: (error: Error) => void;
+    const set = () => new Promise((_resolve, reject) => { fail = reject; });
+    const roomRef = { collection: () => ({ doc: () => ({ set }) }) };
+    const firebase = { firestore: { collection: () => ({ doc: () => roomRef }) } } as unknown as FirebaseAdminService;
+    const reply = vi.fn();
+    const host = { switchToHttp: () => ({ getRequest: () => ({ user: { uid: 'u' }, url: '/api/v1/jarvis/projects', integration: { roomId: 'r1', tokenId: 't' } }), getResponse: () => ({}) }) } as unknown as ArgumentsHost;
+    const pending = new AuditErrorFilter({ httpAdapter: { reply } } as unknown as HttpAdapterHost, firebase).catch(new Error('x'), host);
+    await vi.advanceTimersByTimeAsync(1500); await pending;
+    expect(reply.mock.calls[0][2]).toBe(500);
+    fail(new Error('Could not load the default credentials'));
+    vi.useRealTimers(); await new Promise(resolve => setTimeout(resolve, 10));
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally { process.off('unhandledRejection', unhandled); vi.useRealTimers(); }
+});
